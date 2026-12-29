@@ -3,7 +3,7 @@
  * `dotnet publish src/Tmv -c Release` と `node packaging/pack.ts` で作った実物のアーカイブも使う。
  */
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type ServerResponse } from 'node:http'
@@ -23,7 +23,7 @@ type Release = Record<string, Buffer | Handler>
 const requests: string[] = []
 let release: Release = {}
 const server = createServer(({ url }, response) => {
-  if (url === '/install.sh') {
+  if (url === '/install.sh' || url === '/install.ps1') {
     // raw.githubusercontent.com が返すヘッダーと同じ。
     response.setHeader('Content-Type', 'text/plain; charset=utf-8')
     response.end(read(url))
@@ -54,8 +54,9 @@ afterEach(() => {
 /** プロセスの一覧では日本語が化けるので、一時フォルダーの末尾の無作為な文字で探す。 */
 const findSessions = () => findTmv(sandbox.split(' ').at(-1)!)
 
-const installFolder = () => path.join(sandbox, '.local/bin')
-const installed = () => path.join(installFolder(), 'tmv')
+const executable = isWindows ? 'tmv.exe' : 'tmv'
+const installFolder = () => path.join(sandbox, isWindows ? 'Programs\\tmv' : '.local/bin')
+const installed = () => path.join(installFolder(), executable)
 
 function writeScript(file: string, lines: string[]): void {
   mkdirSync(path.dirname(file), { recursive: true })
@@ -72,18 +73,42 @@ const realRelease = () => releaseOf(readFileSync(path.join(releaseFolder, archiv
 /** `--version` に答えるだけのtmvのリリース。 */
 function fakeRelease(version: string, exitCode = 0): Release {
   const contents = path.join(sandbox, 'fake', version)
-  writeScript(path.join(contents, 'tmv'), [`echo "tmv ${version}"`, `exit ${exitCode}`])
+  mkdirSync(contents, { recursive: true })
+  if (isWindows) {
+    const source = path.join(contents, 'tmv.cs')
+    writeFileSync(
+      source,
+      `class Tmv { static int Main() { System.Console.WriteLine("tmv ${version}"); return ${exitCode}; } }`,
+    )
+    const compiler = path.join(process.env.SystemRoot!, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe')
+    execFileSync(compiler, ['/nologo', `/out:${path.join(contents, executable)}`, source])
+  } else {
+    writeScript(path.join(contents, executable), [`echo "tmv ${version}"`, `exit ${exitCode}`])
+  }
   for (const name of ['LICENSE', 'THIRD-PARTY-NOTICES.txt']) writeFileSync(path.join(contents, name), '')
   return releaseOf(readFileSync(pack(contents, contents)))
 }
 
 function environment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  const source = { TMV_DOWNLOAD_URL: `${serverUrl()}/release` }
+  if (!isWindows) {
+    return {
+      HOME: sandbox,
+      PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+      SHELL: '/bin/sh',
+      TMPDIR: sandbox,
+      ...source,
+      ...overrides,
+    }
+  }
+
+  // PowerShell 7 から試験を動かすと、引き継いだ PSModulePath のために、5.1 が 7 のモジュールを読み込もうとする。
+  const inherited = Object.entries(process.env).filter(([name]) => !/^(path|psmodulepath)$/i.test(name))
   return {
-    HOME: sandbox,
-    PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
-    SHELL: '/bin/sh',
-    TMPDIR: sandbox,
-    TMV_DOWNLOAD_URL: `${serverUrl()}/release`,
+    ...Object.fromEntries(inherited),
+    PATH: process.env.PATH,
+    LOCALAPPDATA: sandbox,
+    ...source,
     ...overrides,
   }
 }
@@ -99,12 +124,34 @@ type Run = (command: string, overrides?: NodeJS.ProcessEnv) => Promise<Result>
 
 const sh: Run = (command, overrides) => run('/bin/sh', ['-c', command], { env: environment(overrides) })
 
-const shells: Record<string, Run> = { sh }
-const installCommand = () => readmeCommand('curl ')
+/** 実行ポリシーは、Windowsの既定のうち最も厳しいものにする。 */
+const powershell =
+  (program: string): Run =>
+  (command, overrides) =>
+    run(
+      program,
+      [
+        ...['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Restricted', '-Command'],
+        `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ${command}`,
+      ],
+      { env: environment({ NO_COLOR: '1', ...overrides }) },
+    )
 
-/** `expected` のどれかを含む。 */
+const windowsPowerShell = (system: string) =>
+  path.join(process.env.SystemRoot!, system, 'WindowsPowerShell/v1.0/powershell.exe')
+
+const shells: Record<string, Run> = isWindows
+  ? {
+      'Windows PowerShell 5.1': powershell(windowsPowerShell('System32')),
+      'PowerShell 7': powershell('pwsh'),
+    }
+  : { sh }
+const installCommand = () => readmeCommand(isWindows ? 'irm ' : 'curl ')
+
+/** `expected` のどれかを含む。PowerShellはエラー文を折り返し、行頭に「|」を付けることがあるので、無視して比べる。 */
 function assertIncludes(text: string, ...expected: string[]): void {
-  assert.ok(expected.some((candidate) => text.includes(candidate)), text)
+  const compact = (value: string) => value.replace(/[\s|]/g, '')
+  assert.ok(expected.some((candidate) => compact(text).includes(compact(candidate))), text)
 }
 
 const installedVersion = async () => (await run(installed(), ['--version'])).stdout.trim()
@@ -112,7 +159,7 @@ const installedVersion = async () => (await run(installed(), ['--version'])).std
 /** 起動できるtmvだけがあり、作業用のファイルが残っていない。 */
 async function assertInstalled(version: string): Promise<void> {
   assert.equal(await installedVersion(), `tmv ${version}`)
-  assert.deepEqual(readdirSync(installFolder()), ['tmv'])
+  assert.deepEqual(readdirSync(installFolder()), [executable])
 }
 
 const cutOff = (content: Buffer): Handler => (response) => {
@@ -144,6 +191,8 @@ const failures: [name: string, broken: () => Release, ...messages: string[]][] =
       return { ...complete, [archiveName]: cutOff(complete[archiveName] as Buffer) }
     },
     `${archiveName} をダウンロードできませんでした`,
+    // Windows PowerShell 5.1 は途中までの内容を成功として扱うので、チェックサムで気付く。
+    `${archiveName} のチェックサムが一致しません`,
   ],
   ['新しい版が起動しない', () => fakeRelease('2.0.0', 1), '起動できませんでした'],
 ]
@@ -157,7 +206,7 @@ for (const [shell, runIn] of Object.entries(shells)) {
     return result
   }
 
-  describe(shell, { skip: isWindows }, () => {
+  describe(shell, () => {
     test('実物のリリースを新しく導入する', async () => {
       const result = await installSuccessfully(realRelease())
 
@@ -338,5 +387,77 @@ describe('install.sh', { skip: isWindows }, () => {
         assert.equal(found.stdout.trim(), installed())
       })
     }
+  })
+
+  test('install.ps1 は、Windows以外では install.sh を案内する', { skip: !findCommand('pwsh') }, async () => {
+    const result = await run('pwsh', ['-NoProfile', '-Command', readmeCommand('irm ')], {
+      env: { ...process.env, NO_COLOR: '1' },
+    })
+
+    assert.notEqual(result.code, 0)
+    assertIncludes(result.stderr, 'install.sh を使ってください')
+  })
+})
+
+describe('install.ps1', { skip: !isWindows }, () => {
+  const run5 = powershell(isWindows ? windowsPowerShell('System32') : '')
+
+  test('32ビットのPowerShellからも導入できる', async () => {
+    release = fakeRelease('1.0.0')
+
+    const result = await powershell(windowsPowerShell('SysWOW64'))(installCommand())
+
+    assert.equal(result.code, 0, result.stderr)
+    await assertInstalled('1.0.0')
+  })
+
+  test('スクリプトの途中で通信が切れたら、何も実行しない', async () => {
+    release = fakeRelease('1.0.0')
+
+    const result = await run5(
+      `$script = (${installCommand().replace(' | iex', '')}).TrimEnd(); $cuts = 0
+      for ($end = $script.IndexOf("\`n"); $end -gt 0; $end = $script.IndexOf("\`n", $end + 1)) {
+        try { iex $script.Substring(0, $end) } catch {}
+        $cuts++
+      }
+      try { iex $script.Substring(0, $script.Length - 1) } catch {}
+      $cuts`,
+    )
+
+    assert.ok(Number(result.stdout.trim()) > 50, result.stdout + result.stderr)
+    assert.deepEqual(requests, [])
+    assert.ok(!existsSync(installFolder()))
+  })
+
+  test('利用者のセッションに、変数や設定を残さない', async () => {
+    release = fakeRelease('1.0.0')
+
+    const { stdout } = await run5(
+      `${installCommand()}; "$ErrorActionPreference $ProgressPreference $(Test-Path variable:folder)"`,
+    )
+
+    assert.equal(stdout.trim().split(/\r?\n/).at(-1), 'Continue Continue False')
+  })
+
+  test('対象外の環境なら、理由を示して何もしない', async () => {
+    const result = await run5(installCommand(), { PROCESSOR_ARCHITECTURE: 'ARM64' })
+
+    assert.notEqual(result.code, 0)
+    assertIncludes(result.stderr, 'Windowsの ARM64 には対応していません')
+    assert.deepEqual(requests, [])
+    assert.ok(!existsSync(installFolder()))
+  })
+
+  // 利用者の環境変数を書き換えるので、使い捨ての環境でだけ動かす。
+  test('案内したコマンドを実行すると、利用者のPATHに加わる', { skip: !process.env.CI }, async () => {
+    release = fakeRelease('1.0.0')
+    const { stdout } = await run5(installCommand())
+    assertIncludes(stdout, `${installFolder()} がPATHに含まれていません。`)
+
+    const guided = stdout.trimEnd().split('\n').at(-1)!.trim()
+    const result = await run5(`${guided}; [Environment]::GetEnvironmentVariable('Path', 'User')`)
+
+    assert.equal(result.code, 0, result.stderr)
+    assert.ok(result.stdout.trim().split(';').includes(installFolder()), result.stdout)
   })
 })

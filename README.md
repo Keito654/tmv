@@ -31,3 +31,7 @@
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Keito654/tmv/main/install.sh | sh
 ```
+
+```powershell
+irm https://raw.githubusercontent.com/Keito654/tmv/main/install.ps1 | iex
+```
