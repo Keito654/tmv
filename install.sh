@@ -60,8 +60,17 @@ show_path_help() {
   login_shell=${SHELL:-sh}
   case ${login_shell##*/} in
     zsh) profile=.zshrc ;;
-    # macOSのターミナルはbashをログインシェルとして起動するので、.bashrc は読まれない。
-    bash) if [ "$system" = Darwin ]; then profile=.bash_profile; else profile=.bashrc; fi ;;
+    bash)
+      if [ "$system" = Darwin ]; then
+        # macOSのターミナルはbashをログインシェルとして起動するので、.bashrc は読まれない。
+        # 次の順で最初に見つかったものだけが読まれる。どれもなければ .bash_profile を作る。
+        for profile in .bash_profile .bash_login .profile .bash_profile; do
+          [ ! -r "$HOME/$profile" ] || break
+        done
+      else
+        profile=.bashrc
+      fi
+      ;;
     *) profile=.profile ;;
   esac
   case ${login_shell##*/} in

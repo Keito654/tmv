@@ -428,6 +428,21 @@ describe('install.sh', { skip: isWindows }, () => {
         assert.equal(found.stdout.trim(), installed())
       })
     }
+
+    // macOSのbashは、~/.bash_profile、~/.bash_login、~/.profile のうち、最初に見つかったものだけを読む。
+    for (const profile of ['.bash_profile', '.bash_login', '.profile']) {
+      test(`macOSのbashで、すでにある設定も読まれ続ける: ~/${profile}`, { skip: process.platform !== 'darwin' }, async () => {
+        release = fakeRelease('1.0.0')
+        writeFileSync(path.join(sandbox, profile), 'export EXISTING=設定済み\n')
+
+        const { stdout } = await install({ SHELL: '/bin/bash' })
+        const env = environment()
+        await run('/bin/bash', ['-c', stdout.trimEnd().split('\n').at(-1)!.trim()], { env })
+
+        const opened = await run('/bin/bash', ['-lc', 'echo "$EXISTING"; command -v tmv'], { env })
+        assert.equal(opened.stdout, `設定済み\n${installed()}\n`)
+      })
+    }
   })
 
   test('install.ps1 は、Windows以外では install.sh を案内する', { skip: !findCommand('pwsh') }, async () => {
