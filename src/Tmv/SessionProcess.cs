@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.AspNetCore.Connections;
 
@@ -29,7 +30,7 @@ internal abstract record StartupReport
 }
 
 /// <summary>1つのセッションを受け持つ、端末から切り離したプロセス。</summary>
-internal static class SessionProcess
+internal static partial class SessionProcess
 {
     private const string Marker = "__session";
 
@@ -47,9 +48,41 @@ internal static class SessionProcess
             // Windowsでは作業フォルダーを消せなくなるので、文書のフォルダーを引き継がない。
             WorkingDirectory = AppContext.BaseDirectory,
         };
-        using var process = Process.Start(start)!;
+        using var process = StartWithoutHugePages(start);
         return StartupReport.Parse(process.StandardOutput.ReadLine());
     }
+
+    /// <summary>
+    /// Linuxの透過的ヒュージページは、わずかな書き込みにも2 MBを割り当てる。常に有効な環境では
+    /// メモリが約2倍になるので、セッションのプロセスでは使わない。設定は子に引き継がれるため、
+    /// ブラウザーに影響しないよう起動後に戻す。
+    /// </summary>
+    private static Process StartWithoutHugePages(ProcessStartInfo start)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return Process.Start(start)!;
+        }
+
+        SetHugePagesDisabled(true);
+        try
+        {
+            return Process.Start(start)!;
+        }
+        finally
+        {
+            SetHugePagesDisabled(false);
+        }
+    }
+
+    private static void SetHugePagesDisabled(bool disabled)
+    {
+        const int PR_SET_THP_DISABLE = 41;
+        _ = ProcessControl(PR_SET_THP_DISABLE, disabled ? 1u : 0u, 0, 0, 0);
+    }
+
+    [LibraryImport("libc", EntryPoint = "prctl")]
+    private static partial int ProcessControl(int option, nuint argument2, nuint argument3, nuint argument4, nuint argument5);
 
     public static bool TryParseArguments(string[] args, out string documentPath, out int port)
     {

@@ -62,6 +62,10 @@ jobs:
       - run: pnpm run ${{ matrix.test }}
         working-directory: tests/e2e
 
+      # 常に有効にしているディストリビューションでも、メモリの上限に収まることを確かめる。
+      - run: echo always | sudo tee /sys/kernel/mm/transparent_hugepage/enabled
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+
       - run: pnpm run measure
         if: ${{ !cancelled() }}
         working-directory: tests/e2e

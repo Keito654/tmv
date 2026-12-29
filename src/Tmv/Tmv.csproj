@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>tmv</AssemblyName>
     <RootNamespace>Tmv</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Version>0.1.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 
