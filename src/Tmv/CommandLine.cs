@@ -74,8 +74,9 @@ internal static class CommandLine
 
         return files switch
         {
-            [var file] => new Command.Open(file, port, openBrowser),
             [] => new Command.Invalid("表示するファイルを指定してください。"),
+            [var file] when string.IsNullOrWhiteSpace(file) => new Command.Invalid("ファイルの名前が空です。表示するファイルを指定してください。"),
+            [var file] => new Command.Open(file, port, openBrowser),
             _ => new Command.Invalid("複数のファイルを一度に開くことはできません。ファイルごとに tmv を実行してください。"),
         };
     }

@@ -34,8 +34,8 @@ internal static partial class SessionProcess
 {
     private const string Marker = "__session";
 
-    /// <summary>自分自身をもう1つ起動し、待ち受けを始めるか失敗するまで待つ。</summary>
-    public static StartupReport Start(string documentPath, int port)
+    /// <summary>自分自身をもう1つ起動する。</summary>
+    public static Process Start(string documentPath, int port)
     {
         var start = new ProcessStartInfo(
             Environment.ProcessPath!,
@@ -48,9 +48,11 @@ internal static partial class SessionProcess
             // Windowsでは作業フォルダーを消せなくなるので、文書のフォルダーを引き継がない。
             WorkingDirectory = AppContext.BaseDirectory,
         };
-        using var process = StartWithoutHugePages(start);
-        return StartupReport.Parse(process.StandardOutput.ReadLine());
+        return StartWithoutHugePages(start);
     }
+
+    /// <summary>待ち受けを始めるか失敗するまで待つ。</summary>
+    public static StartupReport WaitForReport(Process session) => StartupReport.Parse(session.StandardOutput.ReadLine());
 
     /// <summary>
     /// Linuxの透過的ヒュージページは、わずかな書き込みにも2 MBを割り当てる。常に有効な環境では

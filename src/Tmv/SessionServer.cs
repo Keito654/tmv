@@ -15,8 +15,10 @@ internal sealed class SessionServer : IAsyncDisposable
         "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; "
         + "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+    // 外部と通信してよいのは本文の画像だけなので、https: を許可しない。許可すると、FirefoxとWebKitでは
+    // 要素の referrerpolicy が応答ヘッダーより優先され、tmvのURLの一部か全部が相手に伝わる。
     private const string ActiveFileCsp =
-        "sandbox; default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; "
+        "sandbox; default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
         + "font-src 'self' data:; media-src 'self'; base-uri 'none'; form-action 'none'";
 
     private readonly WebApplication app;
@@ -191,7 +193,7 @@ internal sealed class SessionServer : IAsyncDisposable
         await asset.CopyToAsync(context.Response.Body);
     }
 
-    private static async Task ServeFileAsync(HttpContext context, string encodedPath, Func<HttpContext, FileStream, Task> serve)
+    private async Task ServeFileAsync(HttpContext context, string encodedPath, Func<HttpContext, FileStream, Task> serve)
     {
         if (FileUrl.ToPath(encodedPath) is not { } path)
         {
@@ -201,7 +203,7 @@ internal sealed class SessionServer : IAsyncDisposable
 
         try
         {
-            await using var file = LocalFile.OpenRead(path);
+            await using var file = LocalFile.OpenRead(path, documentPath);
             await serve(context, file);
         }
         catch (Exception e) when (LocalFile.IsReadError(e) && !context.Response.HasStarted)
