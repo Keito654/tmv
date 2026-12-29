@@ -51,3 +51,45 @@ main {
   border-radius: 6px;
   overflow-wrap: anywhere;
 }
+
+.icon-button {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background-muted);
+  color: var(--text-muted);
+  cursor: pointer;
+  place-items: center;
+
+  &:hover {
+    color: var(--text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-emphasis);
+    outline-offset: 1px;
+  }
+
+  &::before {
+    width: 1rem;
+    height: 1rem;
+    background: currentColor;
+    content: '';
+    mask: var(--icon);
+  }
+}
+
+.icon-zoom-in {
+  --icon: url('@primer/octicons/build/svg/zoom-in-16.svg');
+}
+
+.icon-zoom-out {
+  --icon: url('@primer/octicons/build/svg/zoom-out-16.svg');
+}
+
+.icon-close {
+  --icon: url('@primer/octicons/build/svg/x-16.svg');
+}

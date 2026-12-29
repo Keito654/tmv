@@ -13,7 +13,7 @@ export function show(source: string, path = '/docs/a.md'): HTMLElement {
   container = document.body.appendChild(document.createElement('main'))
   const page = sessionPage(new URL(`http://127.0.0.1:1234/token/view${path}`))
   const { View } = viewerFor(page.fileName)
-  render(createElement(View, { source, references: referencesFrom(page) }), container)
+  render(createElement(View, { source, references: referencesFrom(page), zoom: () => {} }), container)
   return container.querySelector('article')!
 }
 

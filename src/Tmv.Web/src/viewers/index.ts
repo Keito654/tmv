@@ -7,9 +7,14 @@ export interface References {
   image(url: string): string | null
 }
 
+/** 画面いっぱいに拡大できるもの。 */
+export type Zoomable = HTMLImageElement | SVGSVGElement
+
 export interface ViewerProps {
   source: string
   references: References
+  /** 画面の枠に頼んで、画像や図を拡大する。 */
+  zoom(target: Zoomable): void
 }
 
 export interface Viewer {
