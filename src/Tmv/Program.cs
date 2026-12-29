@@ -34,23 +34,12 @@ static int Open(Command.Open command)
     try
     {
         path = Path.GetFullPath(command.Path);
+        // 開けるかどうかは、開いてみなければ分からない。セッションのプロセスに任せると、失敗が画面にしか出ない。
+        using var file = LocalFile.OpenRead(path);
     }
     catch (Exception e) when (LocalFile.IsReadError(e))
     {
-        // 作業フォルダーが消えていると、相対パスを解決できない。
         Terminal.WriteErrorLine(LocalFile.DescribeReadError(command.Path, e).Message);
-        return 1;
-    }
-
-    if (Directory.Exists(path))
-    {
-        Terminal.WriteErrorLine($"フォルダーは開けません。ファイルを指定してください: {command.Path}");
-        return 1;
-    }
-
-    if (!File.Exists(path))
-    {
-        Terminal.WriteErrorLine($"ファイルが見つかりません: {command.Path}");
         return 1;
     }
 

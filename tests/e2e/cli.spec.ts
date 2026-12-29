@@ -1,5 +1,7 @@
+import { chmodSync, symlinkSync } from 'node:fs'
 import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
+import path from 'node:path'
 import { findTmv, isWindows, run, tmvPath } from './processes.ts'
 import { expect, test } from './test.ts'
 
@@ -22,7 +24,7 @@ test('バージョンを表示する', async ({ workspace }) => {
 
 const failures: [name: string, args: string[], message: string][] = [
   ['ファイルがない', ['ない.md'], 'ファイルが見つかりません: ない.md'],
-  ['フォルダー', ['.'], 'フォルダーは開けません'],
+  ['フォルダー', ['.'], 'フォルダーは表示できません: .'],
   ['複数のファイル', ['a.md', 'b.md'], '複数のファイルを一度に開くことはできません'],
   ['オプションだけ', ['--no-open'], '表示するファイルを指定してください'],
   ['空の名前', [''], 'ファイルの名前が空です'],
@@ -44,6 +46,19 @@ for (const [name, args, message] of failures) {
     expect(result.stderr).toContain(message)
   })
 }
+
+test('読めないファイルは、セッションを始めずにエラーにする', async ({ workspace }) => {
+  test.skip(isWindows, 'WindowsのNode.jsでは、読む権限を外せない')
+  symlinkSync('ない.md', path.join(workspace.folder, 'dangling.md'))
+  chmodSync(workspace.write('secret.md', '# 秘密\n'), 0o000)
+
+  const dangling = await workspace.tmv(['--no-open', 'dangling.md'])
+  const secret = await workspace.tmv(['--no-open', 'secret.md'])
+
+  expect(dangling).toEqual({ code: 1, stdout: '', stderr: 'ファイルが見つかりません: dangling.md\n' })
+  expect(secret).toEqual({ code: 1, stdout: '', stderr: 'ファイルを読む権限がありません: secret.md\n' })
+  expect(findTmv(workspace.folder)).toEqual([])
+})
 
 test('消えたフォルダーの中でも、相対パスはエラーにし、絶対パスは開く', async ({ workspace }) => {
   test.skip(isWindows, 'Windowsでは、作業フォルダーを消せない')
