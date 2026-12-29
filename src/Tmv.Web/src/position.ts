@@ -95,7 +95,9 @@ function restore(content: Element, { path, top }: Position) {
     if (!child?.checkVisibility()) break
     element = child
   }
-  scrollBy(0, element.getBoundingClientRect().top - top)
+  const shift = element.getBoundingClientRect().top - top
+  // ChromiumとWebKitは、動かす量が0でも、始まったばかりの利用者のスクロールを止める。
+  if (shift) scrollBy(0, shift)
 }
 
 function reveal(content: Element, fragment: string): Position | undefined {

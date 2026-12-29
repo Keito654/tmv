@@ -139,6 +139,19 @@ test.describe('リンク', () => {
     expect(await page.evaluate(() => scrollY)).toBe(0)
   })
 
+  test('前の移動の `scrollend` が、次のスクロールの始まりに届いても、スクロールを止めない', async ({ page, workspace }) => {
+    await page.goto((await workspace.open('github.md')).url)
+    await expect(page.getByRole('heading', { name: 'GitHub記法' })).toBeVisible()
+
+    // WebKitは、ホイールを一定の間隔で回し続けると、この順に届けることがある。
+    await page.evaluate(() => {
+      scrollTo({ top: 500, behavior: 'smooth' })
+      dispatchEvent(new Event('scrollend'))
+    })
+
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(500)
+  })
+
   test('画像を読み込む前に移った位置を、読み込んだ後も保つ', async ({ page, workspace }) => {
     workspace.write('高い.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="900"/>')
     const images = Array.from({ length: 3 }, (_, i) => `![図${i}](高い.svg)\n`).join('\n')
