@@ -143,13 +143,7 @@ test.describe('読み直し', () => {
     await expect(page.getByAltText('図')).toHaveJSProperty('naturalWidth', 30)
     const heading = page.getByRole('heading', { name: '読んでいる節' })
     const top = () => heading.evaluate((element) => Math.round(element.getBoundingClientRect().top))
-    await heading.evaluate(
-      (element) =>
-        new Promise((resolve) => {
-          addEventListener('scrollend', resolve, { once: true })
-          element.scrollIntoView()
-        }),
-    )
+    await heading.evaluate((element) => element.scrollIntoView())
     const before = await top()
 
     workspace.write('図.svg', square(300))
@@ -160,6 +154,24 @@ test.describe('読み直し', () => {
     await expect(page.getByText('読み直しました')).toBeVisible()
     await expect(page.getByAltText('図')).toHaveJSProperty('naturalWidth', 300)
     await expect.poll(top).toBe(before)
+  })
+
+  test('同じ文章が繰り返される文書を、動かした直後に読み直しても、読んでいた所を保つ', async ({ page, workspace }) => {
+    const sections = (name: string) => Array.from({ length: 30 }, (_, i) => `## ${name}${i}\n\n次のとおりです。\n\n${name}の説明 ${i}\n`).join('\n')
+    workspace.write('a.md', sections('節'))
+    await page.goto((await workspace.open('a.md')).url)
+    const heading = page.getByRole('heading', { name: '節20' })
+    await expect(heading).toBeVisible()
+    workspace.write('a.md', sections('別の章') + sections('節'))
+
+    // 画面の中で始まる最初の要素は、どの節にもある文章。
+    await heading.evaluate((element) => {
+      scrollBy(0, element.getBoundingClientRect().top + 10)
+      document.querySelector<HTMLElement>('[title="ファイルを読み直す"]')!.click()
+    })
+
+    await expect(page.getByText('読み直しました')).toBeVisible()
+    await expect.poll(() => heading.evaluate((element) => Math.abs(element.getBoundingClientRect().top + 10))).toBeLessThan(2)
   })
 
   test('ファイルがなくなっていれば、表示を残したままエラーを見せ、次に成功すれば消す', async ({ page, workspace }) => {

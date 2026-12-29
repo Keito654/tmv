@@ -1,4 +1,5 @@
-import { expect, test } from './test.ts'
+import type { Page } from '@playwright/test'
+import { expect, nextFrame, test } from './test.ts'
 
 test.beforeEach(({ workspace }) => workspace.copySamples())
 
@@ -70,13 +71,7 @@ test.describe('リンク', () => {
     await page.goto((await workspace.open('a.md')).url)
     const link = page.getByRole('link', { name: '次へ' })
     const top = () => link.evaluate((element) => element.getBoundingClientRect().top)
-    await link.evaluate(
-      (element) =>
-        new Promise((resolve) => {
-          addEventListener('scrollend', resolve, { once: true })
-          element.scrollIntoView({ block: 'center' })
-        }),
-    )
+    await link.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     const before = await top()
 
     await link.click()
@@ -126,31 +121,78 @@ test.describe('リンク', () => {
     await expect(target).toBeInViewport()
   })
 
-  test('前の移動の `scrollend` が遅れて届いても、利用者が動かした位置を保つ', async ({ page, workspace }) => {
-    const session = await workspace.open('github.md')
-    await page.goto(`${session.url}#重複-1`)
-    await expect(page.getByRole('heading', { name: '重複' }).nth(1)).toBeInViewport()
+  test('動かした直後に目次で移っても、「戻る」で離れた位置に戻る', async ({ page, workspace }) => {
+    const text = '段落\n\n'.repeat(60)
+    const file = workspace.write('a.md', `[節へ](#節)\n\n${text}## 節\n\n${text}`)
+    await page.goto((await workspace.open(file)).url)
+    const section = page.getByRole('heading', { name: '節' })
 
-    // WebKitは、`scroll` より先に届けることがある。
-    await page.evaluate(() => {
-      scrollTo(0, 0)
-      dispatchEvent(new Event('scrollend'))
+    await page.getByRole('link', { name: '節へ' }).evaluate((link: HTMLElement) => {
+      scrollTo(0, 300)
+      link.click()
     })
+    await expect(section).toBeInViewport()
+    await page.goBack()
 
-    expect(await page.evaluate(() => scrollY)).toBe(0)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(300)
   })
 
-  test('前の移動の `scrollend` が、次のスクロールの始まりに届いても、スクロールを止めない', async ({ page, workspace }) => {
+  test('ブラウザーが、取っておいた文書を先頭から見せても、離れた位置に戻す', async ({ page, workspace }) => {
     await page.goto((await workspace.open('github.md')).url)
-    await expect(page.getByRole('heading', { name: 'GitHub記法' })).toBeVisible()
+    await page.getByRole('heading', { name: '脚注' }).click()
+    const left = await page.evaluate(() => scrollY)
+    expect(left).toBeGreaterThan(0)
 
-    // WebKitは、ホイールを一定の間隔で回し続けると、この順に届けることがある。
+    // Safariの「戻る」。ほかのブラウザーでは起こせない。
     await page.evaluate(() => {
-      scrollTo({ top: 500, behavior: 'smooth' })
-      dispatchEvent(new Event('scrollend'))
+      scrollTo(0, 0)
+      dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     })
 
-    await expect.poll(() => page.evaluate(() => scrollY)).toBe(500)
+    expect(Math.abs((await page.evaluate(() => scrollY)) - left)).toBeLessThan(2)
+  })
+
+  test('見出しに着いた後、下の本文が伸びるのと同時に動かしても、スクロールを止めない', async ({ page, workspace }) => {
+    const text = '段落\n\n'.repeat(60)
+    // 前の見出しの高さで、目的の見出しの位置に端数を付ける。
+    const file = workspace.write(
+      'a.md',
+      `${'## 前\n\n'.repeat(4)}${text}## 節\n\n<details><summary>下</summary>\n\n${text}</details>\n\n${text}`,
+    )
+    const session = await workspace.open(file)
+    await page.goto(`${session.url}#節`)
+    const heading = page.getByRole('heading', { name: '節' })
+    await expect(heading).toBeInViewport()
+    const top = () => heading.evaluate((element) => element.getBoundingClientRect().top)
+    const before = await top()
+
+    await page.evaluate(() => {
+      document.querySelector('details')!.open = true
+      scrollBy({ top: 500, behavior: 'smooth' })
+    })
+
+    await expect.poll(async () => Math.round(before - (await top()))).toBe(500)
+  })
+
+  test('見出しに着いた後、下の本文が一度縮んでも、元の高さになれば見出しの位置に戻る', async ({ page, workspace }) => {
+    const text = '段落\n\n'.repeat(60)
+    const file = workspace.write('a.md', `${text}## 節\n\n<details open><summary>下</summary>\n\n${text}</details>\n`)
+    const session = await workspace.open(file)
+    await page.goto(`${session.url}#節`)
+    const top = () => page.getByRole('heading', { name: '節' }).evaluate((element) => Math.round(element.getBoundingClientRect().top))
+    await expect.poll(top).toBe(16)
+    // 高いコードが低い図に置き換わると、続きを描くまで本文が短くなる。
+    const open = (value: boolean) => page.locator('details').evaluate((details: HTMLDetailsElement, value) => {
+      details.open = value
+      return scrollY
+    }, value)
+
+    await open(false)
+    await nextFrame(page)
+    expect(await top()).toBeGreaterThan(100)
+    await open(true)
+
+    await expect.poll(top).toBe(16)
   })
 
   test('1 pxずつゆっくり動かしても、引き戻さない', async ({ page, workspace }) => {
@@ -210,18 +252,78 @@ test.describe('リンク', () => {
     await loaded()
     await expect.poll(top).toBe(16)
 
-    await page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          addEventListener('scrollend', resolve, { once: true })
-          scrollBy(0, -200)
-        }),
-    )
+    await page.evaluate(() => scrollBy(0, -200))
     await page.getByRole('link', { name: '次へ' }).click()
     await expect(page.getByRole('heading', { name: '文書B' })).toBeVisible()
     await page.goBack()
     await loaded()
     await expect.poll(top).toBe(216)
+  })
+
+  test.describe('画像が次々に届く間', () => {
+    const count = 40
+    const text = '段落\n\n'.repeat(60)
+
+    test.beforeEach(async ({ page, workspace }) => {
+      workspace.write('絵.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="300"/>')
+      const images = Array.from({ length: count }, (_, i) => `![図${i}](絵.svg?${i})\n`).join('\n')
+      // 前の見出しの高さで、目的の見出しの位置に端数を付ける。
+      const file = workspace.write('a.md', `[節へ](#節)\n\n${'## 前\n\n'.repeat(4)}${images}\n${text}## 節\n\n${text}`)
+      await page.route('**/file/**', async (route) => {
+        const index = Number(new URL(route.request().url()).search.slice(1))
+        await new Promise((resolve) => setTimeout(resolve, 50 + index * 10))
+        await route.continue()
+      })
+      await page.goto((await workspace.open(file)).url, { waitUntil: 'commit' })
+      await page.getByRole('link', { name: '節へ' }).click()
+    })
+
+    const top = (page: Page) => page.getByRole('heading', { name: '節' }).evaluate((element) => element.getBoundingClientRect().top)
+    const loaded = (page: Page) => expect(page.getByAltText(`図${count - 1}`)).toHaveJSProperty('naturalHeight', 300)
+
+    test('目次を押すと、押した見出しに着く', async ({ page }) => {
+      await loaded(page)
+
+      await expect.poll(async () => Math.abs((await top(page)) - 16)).toBeLessThan(2)
+    })
+
+    test('ホイールを回すと、回した分だけ動く', async ({ page }) => {
+      await expect(page.getByRole('heading', { name: '節' })).toBeInViewport()
+      for (let i = 0; i < 10; i++) {
+        await page.mouse.wheel(0, -50)
+        await page.waitForTimeout(40)
+      }
+      await loaded(page)
+
+      await expect.poll(async () => Math.abs((await top(page)) - 516)).toBeLessThan(5)
+    })
+
+    test('キーで動かすと、読み込みが終わった後と同じだけ動く', async ({ page }) => {
+      await page.keyboard.press('PageDown')
+      await loaded(page)
+      await page.waitForTimeout(500)
+      const first = await top(page)
+      await page.keyboard.press('PageDown')
+
+      await expect.poll(async () => Math.abs((await top(page)) - first - (first - 16))).toBeLessThan(5)
+      expect(first).toBeLessThan(-300)
+    })
+  })
+
+  test('画面の上端で切れた折りたたみを開くと、中身がその下に見える', async ({ page, workspace }) => {
+    const text = '段落\n\n'.repeat(60)
+    const file = workspace.write('a.md', `${text}<details><summary>見出し</summary>\n\n最初の行\n\n${text}</details>\n\n${text}`)
+    await page.goto((await workspace.open(file)).url)
+    const summary = page.getByText('見出し')
+    const { x, height } = await summary.evaluate((element) => {
+      scrollTo(0, scrollY + element.getBoundingClientRect().top + 10)
+      return element.getBoundingClientRect()
+    })
+    await nextFrame(page)
+
+    await page.mouse.click(x + 30, height - 15)
+
+    await expect(page.getByText('最初の行')).toBeInViewport()
   })
 
   test('文字のない見出しがあっても、文書と「#」へのリンクは先頭から表示し、「戻る」で元の位置に戻る', async ({ page, workspace }) => {
@@ -243,6 +345,20 @@ test.describe('リンク', () => {
     await expect(top).not.toBeInViewport()
     await page.goForward()
     await expect(top).toBeInViewport()
+  })
+
+  test('横に長い表の、見えない列にある目印へ移ると、その列を見せる', async ({ page, workspace }) => {
+    const row = (first: string, cell = first, last = cell) => `| ${first} |${` ${cell} |`.repeat(30)} ${last} |\n`
+    const table = row('列の見出し') + row('---') + row('<a id="左">左端</a>', '長い中身の列', '[左端へ](#左) <a id="右">右端</a>')
+    const file = workspace.write('a.md', `[右端へ](#右)\n\n${'段落\n\n'.repeat(60)}${table}\n${'段落\n\n'.repeat(60)}`)
+    await page.goto((await workspace.open(file)).url)
+    const [left, right] = [page.getByText('左端', { exact: true }), page.getByText('右端', { exact: true })]
+
+    await page.getByRole('link', { name: '右端へ' }).click()
+    await expect(right).toBeInViewport()
+    await expect(left).not.toBeInViewport()
+    await page.getByRole('link', { name: '左端へ' }).click()
+    await expect(left).toBeInViewport()
   })
 
   test('脚注と本文を往復する', async ({ page, workspace }) => {

@@ -64,7 +64,7 @@ export function App({ page }: { page: SessionPage }) {
   }, [])
 
   useLayoutEffect(() => {
-    if (opened) keepPosition(main.current!.firstElementChild!)
+    if (opened) keepPosition(main.current!.querySelector('article')!)
   }, [opened !== null])
 
   useLayoutEffect(() => matchPictures(main.current!, settings.theme), [settings.theme, opened])

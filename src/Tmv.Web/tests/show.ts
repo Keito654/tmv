@@ -20,7 +20,8 @@ export function show(source: string, path = '/docs/a.md'): HTMLElement {
 /** 図をすべて描き終えてから、本文の要素を返す。 */
 export async function showDrawn(source: string, path?: string): Promise<HTMLElement> {
   const article = show(source, path)
-  await expect.poll(() => article.querySelector('[aria-busy]')).toBeNull()
+  // 図の多い見本は、混んだCIで既定の1秒を超える。
+  await expect.poll(() => article.querySelector('[aria-busy]'), { timeout: 10_000 }).toBeNull()
   return article
 }
 
