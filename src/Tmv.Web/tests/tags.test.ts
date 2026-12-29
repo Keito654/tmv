@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest'
+import { toHtml } from '../src/viewers/markdown/syntax'
+import { allowedTags, keepAllowedTags } from '../src/viewers/markdown/tags'
 import { show } from './show'
 
 /**
@@ -45,10 +47,30 @@ function documents(count: number): { source: string; words: string[] }[] {
 }
 
 test('タグの外にある文は、どれも1回だけ表示される', () => {
-  const failures = documents(1500).flatMap(({ source, words }) => {
+  const failures = documents(4000).flatMap(({ source, words }) => {
     const text = show(source).textContent
     const wrong = words.filter((word) => text.split(word).length !== 2)
     return wrong.length ? [{ source, wrong, text }] : []
   })
   expect(failures.slice(0, 3), `${failures.length}本`).toEqual([])
+})
+
+test('ブラウザーに読ませるHTMLの生の「<」は、許可したタグの始まりだけになる', () => {
+  const failures = documents(4000).flatMap(({ source }) => {
+    const html = keepAllowedTags(toHtml(source))
+    const { body } = new DOMParser().parseFromString(html, 'text/html')
+    const unexpected = Array.from(body.querySelectorAll('*'), ({ localName }) => localName).filter((name) => !allowedTags.includes(name))
+    if (document.createNodeIterator(body, NodeFilter.SHOW_COMMENT).nextNode()) unexpected.push('コメント')
+    if (keepAllowedTags(html) !== html) unexpected.push('もう一度通すと変わる「<」')
+    return unexpected.length ? [{ source, html, unexpected }] : []
+  })
+  expect(failures.slice(0, 3), `${failures.length}本`).toEqual([])
+})
+
+test.each(['<', '<a ', '<a b="', '<a==/', "<a b='c\" d=\"", '<!-- ', '<!--!>', '<!X '])('閉じない書き方が続いても、時間は長さに比例する: %s', (unit) => {
+  const html = unit.repeat(300_000 / unit.length)
+  const start = performance.now()
+  keepAllowedTags(html)
+  // 比例していれば数十ミリ秒、長さの2乗なら数秒以上かかる。
+  expect(performance.now() - start).toBeLessThan(1000)
 })
