@@ -1,0 +1,22 @@
+name: ブラウザーの準備
+description: Playwrightのヘッドレスのブラウザーを用意する
+
+inputs:
+  working-directory:
+    description: Playwrightに依存するパッケージのフォルダー
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - run: echo "PLAYWRIGHT_BROWSERS_PATH=$GITHUB_WORKSPACE/.playwright" >> "$GITHUB_ENV"
+      shell: bash
+
+    - uses: actions/cache@v6
+      with:
+        path: .playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('tests/e2e/package.json') }}
+
+    - run: pnpm exec playwright install --only-shell chromium
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}

@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc && vite build"
+    "build": "tsc && vite build",
+    "test": "tsc && vitest run"
   },
   "dependencies": {
     "markdown-it": "15.2.2",
@@ -11,7 +12,10 @@
   },
   "devDependencies": {
     "@types/node": "26.6.12",
+    "@vitest/browser-playwright": "5.1.2",
+    "playwright": "1.66.1",
     "typescript": "7.1.2",
-    "vite": "8.4.6"
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
   }
 }
