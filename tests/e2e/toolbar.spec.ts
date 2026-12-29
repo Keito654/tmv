@@ -80,3 +80,19 @@ test.describe('テーマ', () => {
     await expect(page.getByRole('button')).toHaveCount(0)
   })
 })
+
+test('テーマで変わる `<picture>` を、選んだテーマに合わせる', async ({ page, workspace }) => {
+  workspace.copySamples()
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto((await workspace.open('html.md')).url)
+  const shown = () => page.getByAltText('明暗で変わる画像').evaluate((image: HTMLImageElement) => image.currentSrc)
+  await expect.poll(shown).toMatch(/dark\.svg$/)
+
+  await page.getByRole('button', { name: 'ライトテーマにする' }).click()
+  await expect.poll(shown).toMatch(/light\.svg$/)
+
+  await page.goto((await workspace.open('html.md')).url)
+  await expect.poll(shown).toMatch(/light\.svg$/)
+  await page.getByRole('button', { name: 'ダークテーマにする' }).click()
+  await expect.poll(shown).toMatch(/dark\.svg$/)
+})

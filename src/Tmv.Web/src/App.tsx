@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { matchPictures } from './pictures'
 import { keepPosition } from './position'
 import { referencesFrom } from './references'
 import type { SessionPage } from './sessionPage'
@@ -28,7 +29,7 @@ async function load(sourceUrl: string): Promise<Content> {
 export function App({ page }: { page: SessionPage }) {
   const [content, setContent] = useState<Content>({ state: 'loading' })
   const [zoomed, setZoomed] = useState<Zoomable | null>(null)
-  const { shownTheme, changeSettings } = useSettings()
+  const { settings, shownTheme, changeSettings } = useSettings()
   const main = useRef<HTMLElement>(null)
   const references = useMemo(() => referencesFrom(page), [page])
 
@@ -40,6 +41,8 @@ export function App({ page }: { page: SessionPage }) {
   useLayoutEffect(() => {
     if (content.state === 'ready') keepPosition(main.current!.firstElementChild!)
   }, [content.state])
+
+  useLayoutEffect(() => matchPictures(main.current!, settings.theme), [settings.theme, content])
 
   return (
     <>
