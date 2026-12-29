@@ -29,5 +29,7 @@ export function sanitize(html: string): DocumentFragment {
     ALLOW_ARIA_ATTR: false,
     ALLOW_DATA_ATTR: false,
     SANITIZE_NAMED_PROPS: true,
+    // スクリプト以外のURLを開いてよいかは、References が決める。
+    ALLOW_UNKNOWN_PROTOCOLS: true,
   })!
 }

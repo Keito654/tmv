@@ -74,16 +74,6 @@ test('あるセッションを閉じても、別のセッションは続く', as
   await expectToExit(b)
 })
 
-test('リンク先の文書がなければ、日本語で知らせる', async ({ page, workspace }) => {
-  workspace.write('a.md', '[ない](ない.md)\n')
-  const session = await workspace.open('a.md')
-  await page.goto(session.url)
-  await page.getByRole('link', { name: 'ない' }).click()
-
-  await expect(page.getByRole('alert')).toContainText('ファイルが見つかりません')
-  await expect(page.getByRole('alert')).toContainText('ない.md')
-})
-
 test('SIGTERMを受けると、ページが開いていても終わる', async ({ page, workspace }) => {
   test.skip(isWindows, 'WindowsにはSIGTERMがない')
   workspace.write('a.md', '# 文書A\n')

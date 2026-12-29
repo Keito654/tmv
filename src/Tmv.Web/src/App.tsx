@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
+import { referencesFrom } from './references'
 import type { SessionPage } from './sessionPage'
 import { viewerFor } from './viewers'
 
@@ -7,7 +8,7 @@ type Content =
   | { state: 'ready'; source: string }
   | { state: 'failed'; message: string }
 
-async function load(sourceUrl: URL): Promise<Content> {
+async function load(sourceUrl: string): Promise<Content> {
   try {
     const response = await fetch(sourceUrl)
     const text = await response.text()
@@ -22,6 +23,7 @@ async function load(sourceUrl: URL): Promise<Content> {
 
 export function App({ page }: { page: SessionPage }) {
   const [content, setContent] = useState<Content>({ state: 'loading' })
+  const references = useMemo(() => referencesFrom(page), [page])
 
   useEffect(() => {
     document.title = page.fileName
@@ -35,7 +37,7 @@ export function App({ page }: { page: SessionPage }) {
       return <p role="alert">{content.message}</p>
     case 'ready': {
       const { View } = viewerFor(page.fileName)
-      return <View source={content.source} url={page.url} />
+      return <View source={content.source} references={references} />
     }
   }
 }
