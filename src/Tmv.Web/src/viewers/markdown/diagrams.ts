@@ -32,10 +32,19 @@ async function renderDiagram(figure: HTMLElement, { references, zoom }: DiagramP
     button.type = 'button'
     button.className = 'icon-button icon-zoom-in'
     button.title = '図を拡大'
-    figure.addEventListener('click', ({ target }) => {
-      if ((target as Element).closest('a[href]') || !getSelection()!.isCollapsed) return
+    const enlarge = () => {
       button.focus({ preventScroll: true })
       zoom(drawing)
+    }
+    button.addEventListener('click', enlarge)
+    let pressed = { x: 0, y: 0 }
+    drawing.addEventListener('pointerdown', ({ clientX, clientY }) => {
+      pressed = { x: clientX, y: clientY }
+    })
+    drawing.addEventListener('click', ({ target, clientX, clientY }) => {
+      // 図の中の文字を選ぶドラッグも、clickで終わる。
+      if (Math.hypot(clientX - pressed.x, clientY - pressed.y) > 4) return
+      if (!(target as Element).closest('a[href]')) enlarge()
     })
     figure.replaceChildren(drawing, button)
   } catch (error) {
