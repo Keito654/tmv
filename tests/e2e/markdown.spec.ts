@@ -269,6 +269,20 @@ test.describe('リンク', () => {
     await expect(top).toBeInViewport()
   })
 
+  test('横に長い表の、見えない列にある目印へ移ると、その列を見せる', async ({ page, workspace }) => {
+    const row = (first: string, cell = first, last = cell) => `| ${first} |${` ${cell} |`.repeat(30)} ${last} |\n`
+    const table = row('列の見出し') + row('---') + row('<a id="左">左端</a>', '長い中身の列', '[左端へ](#左) <a id="右">右端</a>')
+    const file = workspace.write('a.md', `[右端へ](#右)\n\n${'段落\n\n'.repeat(60)}${table}\n${'段落\n\n'.repeat(60)}`)
+    await page.goto((await workspace.open(file)).url)
+    const [left, right] = [page.getByText('左端', { exact: true }), page.getByText('右端', { exact: true })]
+
+    await page.getByRole('link', { name: '右端へ' }).click()
+    await expect(right).toBeInViewport()
+    await expect(left).not.toBeInViewport()
+    await page.getByRole('link', { name: '左端へ' }).click()
+    await expect(left).toBeInViewport()
+  })
+
   test('脚注と本文を往復する', async ({ page, workspace }) => {
     await page.setViewportSize({ width: 1000, height: 300 })
     await page.goto((await workspace.open('github.md')).url)

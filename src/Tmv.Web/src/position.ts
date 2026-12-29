@@ -112,10 +112,17 @@ function reveal(content: Element, fragment: string): Position | undefined {
   for (let closed = target.closest('details'); closed; closed = closed.parentElement!.closest('details')) {
     closed.open = true
   }
+  // 横に長い表やコードの、見えない所にあるとき。
+  const box = target.closest('table, pre')
+  if (box) {
+    const outer = box.getBoundingClientRect()
+    const inner = target.getBoundingClientRect()
+    box.scrollLeft += Math.min(0, inner.left - outer.left) + Math.max(0, inner.right - outer.right)
+  }
   // 次のTabが、移動した先から始まるようにする。
   if (target.tabIndex < 0) target.tabIndex = -1
   target.focus({ preventScroll: true })
-  // 動かすのは `restore` に任せる。`scrollIntoView` で動かすと、WebKitは、続く `scrollBy` で、直後の `scrollY` と違う所に着く。
+  // 縦に動かすのは `restore` に任せる。`scrollIntoView` で動かすと、WebKitは、続く `scrollBy` で、直後の `scrollY` と違う所に着く。
   return { path: pathTo(target, content), top: parseFloat(getComputedStyle(target).scrollMarginTop) }
 }
 
