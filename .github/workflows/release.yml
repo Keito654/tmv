@@ -1,0 +1,99 @@
+# `v1.2.3` の形のタグをpushすると、3つのOSでビルドして確かめ、GitHub Releasesに公開する。
+# PRでは、公開の直前までの同じ処理を動かす。
+name: リリース
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('v0.0.0-pr.{0}', github.event.number) }}
+
+jobs:
+  build:
+    name: 配布物 (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linuxでは、ビルドした環境より古いglibcで動かないので、使える中で最も古い環境を選ぶ。
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - run: echo "TMV_VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+      - run: dotnet publish src/Tmv -c Release -p:Version="$TMV_VERSION"
+      - run: node packaging/pack.ts
+
+      - run: shellcheck install.sh
+        if: ${{ runner.os == 'Linux' }}
+
+      # ビルドする環境を新しくすると、必要なglibcも上がる。READMEに書いた下限で動くことを確かめる。
+      - name: glibc 2.34の環境で文書を開く
+        if: ${{ runner.os == 'Linux' }}
+        run: >
+          docker run --rm -v "$PWD/artifacts/tmv:/tmv:ro" almalinux:9 sh -c
+          'echo "# a" > /a.md && url=$(/tmv/tmv --no-open /a.md) && curl -fsS "$url"'
+
+      # できたアーカイブを導入スクリプトで入れ、起動とバージョンを確かめる試験を含む。
+      - run: pnpm test
+        working-directory: packaging
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archive-${{ matrix.os }}
+          path: artifacts/release
+          if-no-files-found: error
+
+  checksums:
+    name: チェックサム
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: archive-*
+          merge-multiple: true
+          path: release
+      - run: sha256sum tmv-linux-x64.tar.gz tmv-macos-arm64.tar.gz tmv-windows-x64.zip | tee SHA256SUMS
+        working-directory: release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+
+  publish:
+    name: 公開
+    if: ${{ github.event_name == 'push' }}
+    needs: checksums
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      # `v1.2.3-rc.1` のような試験版は、導入スクリプトが取る「最新版」にしない。
+      - run: gh release create "$RELEASE_TAG" release/* --verify-tag --generate-notes ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
