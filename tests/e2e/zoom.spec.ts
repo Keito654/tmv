@@ -178,6 +178,22 @@ test.describe('図', () => {
     await expect(zoom(page)).toBeVisible()
   })
 
+  test('拡大したまま「戻る」で同じ文書の中を戻ると、閉じて元の位置を見せる', async ({ page, workspace }) => {
+    const text = '段落\n\n'.repeat(60)
+    const file = workspace.write('a.md', `# 文書\n\n[節へ](#節)\n\n${text}## 節\n\n\`\`\`mermaid\npie\n"犬" : 1\n\`\`\`\n\n${text}`)
+    await page.goto((await workspace.open(file)).url)
+    const [top, section] = [page.getByRole('heading', { name: '文書' }), page.getByRole('heading', { name: '節' })]
+    await page.getByRole('link', { name: '節へ' }).click()
+    await expect(section).toBeInViewport()
+    await page.getByRole('button', { name: '図を拡大' }).click()
+    await expect(zoom(page)).toBeVisible()
+
+    await page.goBack()
+    await expect(zoom(page)).toHaveCount(0)
+    await expect(top).toBeInViewport()
+    await expect(section).not.toBeInViewport()
+  })
+
   test('拡大した図のリンクは、つかんで動かしても開かず、押せば閉じて移る', async ({ page, workspace }) => {
     const file = workspace.write(
       'a.md',
