@@ -68,5 +68,7 @@ function reveal(fragment: string) {
 }
 
 function findContent(name: string): HTMLElement | undefined {
+  // 「#」や「#」のないURLは、文字のない見出しの、接頭辞だけの `id` を指さない。
+  if (!name) return
   return document.getElementById(contentIdPrefix + name) ?? document.getElementsByName(contentIdPrefix + name)[0]
 }

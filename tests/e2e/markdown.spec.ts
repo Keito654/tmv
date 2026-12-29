@@ -123,6 +123,20 @@ test.describe('リンク', () => {
     await expect(target).toBeInViewport()
   })
 
+  test('文字のない見出しがあっても、文書と「#」へのリンクは先頭から表示する', async ({ page, workspace }) => {
+    const filler = Array.from({ length: 80 }, (_, i) => `段落 ${i}\n`).join('\n')
+    workspace.write('a.md', `# 文書\n\n${filler}\n## ![図](a.png)\n\n## 🎉\n\n## \n\n${filler}\n[先頭へ](#)\n`)
+    await page.goto((await workspace.open('a.md')).url)
+    const top = page.getByRole('heading', { name: '文書' })
+    const link = page.getByRole('link', { name: '先頭へ' })
+    await expect(top).toBeInViewport()
+
+    await link.scrollIntoViewIfNeeded()
+    await expect(top).not.toBeInViewport()
+    await link.click()
+    await expect(top).toBeInViewport()
+  })
+
   test('脚注と本文を往復する', async ({ page, workspace }) => {
     await page.setViewportSize({ width: 1000, height: 300 })
     await page.goto((await workspace.open('github.md')).url)
