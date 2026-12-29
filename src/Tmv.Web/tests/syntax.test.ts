@@ -106,6 +106,68 @@ describe('脚注', () => {
   test('定義のない参照と、GitHubにない書き方は、そのまま表示する', () => {
     expect(show('本文[^ない]と^[ここに書く注]').textContent.trim()).toBe('本文[^ない]と^[ここに書く注]')
   })
+
+  const references = (article: HTMLElement) => texts(article, '[data-footnote-ref]')
+  const notes = (article: HTMLElement) =>
+    texts(article, '[data-footnotes] li').map((text) => text.replace(/↩\ufe0e\d*/g, '').trim().split(/\s+/))
+
+  // 期待する結果は、GitHubの /markdown APIで確かめた。
+  test.each([
+    ['小文字の定義', '[^Note]', '[^note]'],
+    ['大文字の定義', '[^note]', '[^NOTE]'],
+    ['全角の英字', '[^Ａｂｃ]', '[^ａＢＣ]'],
+    ['ßとSS', '[^straße]', '[^STRASSE]'],
+    ['ẞとss', '[^ẞ]', '[^ss]'],
+    ['İ', '[^İ]', '[^i\u0307]'],
+    ['語末のς', '[^ΟΔΟΣ]', '[^οδος]'],
+    ['前後の空白', '[^\ta ]', '[^a]'],
+    ['行の折り返し', '[^a\n]', '[^a]'],
+    ['エスケープ', '[^a\\_b]', '[^a_b]'],
+    ['実体参照', '[^a&amp;b]', '[^a&b]'],
+    ['名前の中の ^', '[^1^]', '[^1^]'],
+    ['組み込みのプロパティ', '[^__PROTO__]', '[^__proto__]'],
+    ['組み込みの関数', '[^constructor]', '[^constructor]'],
+  ])('参照を定義に結び付ける: %s', (_, reference, definition) => {
+    const article = show(`本文${reference}。\n\n${definition}: 注です。\n\n    続く段落\n\n後の本文`)
+    expect(references(article)).toEqual(['1'])
+    expect(notes(article)).toEqual([['注です。', '続く段落']])
+    expect(article.querySelector('p')!.textContent).toBe('本文1。')
+  })
+
+  // 期待する結果は、GitHubの /markdown APIで確かめた。
+  test.each([
+    ['ıとi', 'ı', 'i'],
+    ['全角と半角', 'Ａ', 'A'],
+    ['合成済みの文字', 'が', 'か\u3099'],
+    ['名前の中の ^', '1^', '1'],
+    ['組み込みのプロパティ', '__proto__', 'constructor'],
+  ])('別の名前として扱う: %s', (_, one, other) => {
+    const article = show(`本文[^${other}][^${one}]\n\n[^${one}]: 注1\n[^${other}]: 注2`)
+    expect(references(article)).toEqual(['1', '2'])
+    expect(notes(article)).toEqual([['注2'], ['注1']])
+    expect(references(show(`本文[^${one}]\n\n[^${other}]: 注`))).toEqual([])
+  })
+
+  // 期待する結果は、GitHubの /markdown APIで確かめた。
+  test.each([
+    ['同じ名前', '本文[^a]\n\n[^a]: 注1\n\n    続き1\n\n[^a]: 注2\n\n    続き2', [['注1', '続き1']]],
+    ['大文字と小文字が違う名前', '本文[^a]\n\n[^A]: 注1\n[^a]: 注2', [['注1']]],
+    ['引用の中が先', '本文[^a]\n\n> [^a]: 注1\n\n[^a]: 注2', [['注1']]],
+    ['後の定義だけが参照する脚注', '本文[^a]\n\n[^a]: 注1\n[^a]: 注2[^b]\n[^b]: 注3', [['注1'], ['注3']]],
+  ])('2回定義した脚注は、最初の定義を表示する: %s', (_, source, expected) => {
+    expect(notes(show(source))).toEqual(expected)
+  })
+
+  test('脚注、リスト、引用の中でも、名前の大文字と小文字を区別しない', () => {
+    const article = show('- 一[^A]\n\n  [^a]: 注1[^B]\n\n> 二[^C][^a]\n>\n> [^c]: 注3\n\n[^b]: 注2')
+    expect(references(article)).toEqual(['1', '3', '1', '2'])
+    expect(notes(article)).toEqual([['注12'], ['注2'], ['注3']])
+  })
+
+  test('定義ではない所の ^ は、そのまま表示する', () => {
+    const article = show('```\n[^a^b]: コード\n```\n\n<div>\n[^a^b]: HTML\n</div>\n\n本文\n    [^a^b]: 続き')
+    expect(article.textContent.match(/\[\^a\^b\]: \S+/g)).toEqual(['[^a^b]: コード', '[^a^b]: HTML', '[^a^b]: 続き'])
+  })
 })
 
 describe('見出し', () => {
