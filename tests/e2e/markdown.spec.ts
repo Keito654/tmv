@@ -152,6 +152,28 @@ test.describe('リンク', () => {
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(500)
   })
 
+  test('スクロールが終わる前に再読み込みしても、離れたときの位置に戻る', async ({ page, workspace }) => {
+    await page.goto((await workspace.open('github.md')).url)
+    await expect(page.getByRole('heading', { name: 'GitHub記法' })).toBeVisible()
+
+    // キーで末尾へ移ると、WebKitは止まるまでに1秒より長くかかる。
+    const reloaded = page.waitForEvent('load')
+    const left = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })
+          requestAnimationFrame(function wait() {
+            if (scrollY < 100) return requestAnimationFrame(wait)
+            resolve(scrollY)
+            return location.reload()
+          })
+        }),
+    )
+    await reloaded
+
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThanOrEqual(Math.floor(left))
+  })
+
   test('画像を読み込む前に移った位置を、読み込んだ後も保つ', async ({ page, workspace }) => {
     workspace.write('高い.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="900"/>')
     const images = Array.from({ length: 3 }, (_, i) => `![図${i}](高い.svg)\n`).join('\n')

@@ -55,11 +55,14 @@ export function keepPosition(content: Element): void {
   arrive()
 
   addEventListener('scroll', releaseIfScrolled)
-  addEventListener('scrollend', () => {
-    // 前の移動の `scrollend` が、利用者が動かした後、その `scroll` より先に届くことがある。
-    releaseIfScrolled()
-    settle()
-  })
+  // スクロールの途中で離れても、位置を残す。`pagehide` では遅く、WebKitは移った先の履歴に書き込む。
+  for (const type of ['scrollend', 'beforeunload']) {
+    addEventListener(type, () => {
+      // 前の移動の `scrollend` が、利用者が動かした後、その `scroll` より先に届くことがある。
+      releaseIfScrolled()
+      settle()
+    })
+  }
   new ResizeObserver(() => {
     if (position) hold(position)
   }).observe(content)
