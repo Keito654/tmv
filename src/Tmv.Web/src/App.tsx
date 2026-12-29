@@ -1,0 +1,41 @@
+import { useEffect, useState } from 'preact/hooks'
+import type { SessionPage } from './sessionPage'
+import { viewerFor } from './viewers'
+
+type Content =
+  | { state: 'loading' }
+  | { state: 'ready'; source: string }
+  | { state: 'failed'; message: string }
+
+async function load(sourceUrl: URL): Promise<Content> {
+  try {
+    const response = await fetch(sourceUrl)
+    const text = await response.text()
+    return response.ok ? { state: 'ready', source: text } : { state: 'failed', message: text }
+  } catch {
+    return {
+      state: 'failed',
+      message: 'tmvに接続できません。セッションが終了している場合は、もう一度 tmv を実行してください。',
+    }
+  }
+}
+
+export function App({ page }: { page: SessionPage }) {
+  const [content, setContent] = useState<Content>({ state: 'loading' })
+
+  useEffect(() => {
+    document.title = page.fileName
+    void load(page.sourceUrl).then(setContent)
+  }, [page])
+
+  switch (content.state) {
+    case 'loading':
+      return null
+    case 'failed':
+      return <p role="alert">{content.message}</p>
+    case 'ready': {
+      const { View } = viewerFor(page.fileName)
+      return <View source={content.source} url={page.url} />
+    }
+  }
+}
