@@ -37,13 +37,13 @@ async function renderDiagram(figure: HTMLElement, { references, zoom }: DiagramP
       zoom(drawing)
     }
     button.addEventListener('click', enlarge)
-    let pressed = { x: 0, y: 0 }
-    drawing.addEventListener('pointerdown', ({ clientX, clientY }) => {
-      pressed = { x: clientX, y: clientY }
+    let pressed = { x: 0, y: 0, touch: false }
+    drawing.addEventListener('pointerdown', ({ clientX, clientY, pointerType }) => {
+      pressed = { x: clientX, y: clientY, touch: pointerType === 'touch' }
     })
     drawing.addEventListener('click', ({ target, clientX, clientY }) => {
-      // 図の中の文字を選ぶドラッグも、clickで終わる。
-      if (Math.hypot(clientX - pressed.x, clientY - pressed.y) > 4) return
+      // 図の中の文字を選ぶドラッグも、clickで終わる。指では、タップと決まったときにだけclickが届く。
+      if (!pressed.touch && Math.hypot(clientX - pressed.x, clientY - pressed.y) > 4) return
       if (!(target as Element).closest('a[href]')) enlarge()
     })
     figure.replaceChildren(drawing, button)

@@ -178,6 +178,26 @@ test.describe('図', () => {
     await expect(zoom(page)).toBeVisible()
   })
 
+  test.describe('指での操作', () => {
+    test.use({ hasTouch: true })
+
+    test('タップの間に指が少しずれても開く', async ({ browserName, page, workspace }) => {
+      test.skip(browserName !== 'chromium', '指の動きを送れるのは、Chromiumだけ')
+      const file = workspace.write('a.md', '```mermaid\nflowchart LR\nA[項目] --> B\n```\n')
+      await page.goto((await workspace.open(file)).url)
+      const { x, y, width, height } = await box(page.locator('.diagram svg'))
+      const cdp = await page.context().newCDPSession(page)
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...touchPoints: { x: number; y: number }[]) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+
+      await touch('touchStart', { x: x + width / 2, y: y + height / 2 })
+      await touch('touchMove', { x: x + width / 2 + 10, y: y + height / 2 })
+      await touch('touchEnd')
+
+      await expect(zoom(page)).toBeVisible()
+    })
+  })
+
   test('拡大したまま「戻る」で同じ文書の中を戻ると、閉じて元の位置を見せる', async ({ page, workspace }) => {
     const text = '段落\n\n'.repeat(60)
     const file = workspace.write('a.md', `# 文書\n\n[節へ](#節)\n\n${text}## 節\n\n\`\`\`mermaid\npie\n"犬" : 1\n\`\`\`\n\n${text}`)
