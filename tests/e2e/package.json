@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "tsc && playwright test",
-    "test:all-os": "tsc && playwright test --grep @all-os"
+    "test:all-os": "tsc && playwright test --grep @all-os",
+    "measure": "node measure.ts"
   },
   "devDependencies": {
     "@lydell/node-pty": "1.1.0",
