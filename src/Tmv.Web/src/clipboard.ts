@@ -1,4 +1,5 @@
 import './clipboard.css'
+import { matchPictures } from './pictures'
 
 export async function copyMarkdown(source: string): Promise<void> {
   await navigator.clipboard.writeText(source)
@@ -8,12 +9,37 @@ export async function copyText(content: Element): Promise<void> {
   await navigator.clipboard.writeText(toText(content))
 }
 
+/** 書式を直接書いたHTMLと、文字だけの2つの形で書き込む。貼り付け先は、使える方を選ぶ。 */
+export async function copyHtml(content: Element): Promise<void> {
+  // Safariは、クリックの直後でなければ書き込みを拒む。時間のかかるHTMLは、Promiseのまま渡す。
+  const html = toHtml(content).then((text) => new Blob([text], { type: 'text/html' }))
+  const text = new Blob([toText(content)], { type: 'text/plain' })
+  await navigator.clipboard.write([new ClipboardItem({ 'text/html': html, 'text/plain': text })])
+}
+
 function toText(content: Element): string {
   const { copy, stage } = stageCopy(content)
   writeListMarkers(copy)
   const text = copy.innerText
   stage.remove()
   return text
+}
+
+async function toHtml(content: Element): Promise<string> {
+  const { copy, stage } = stageCopy(content)
+  try {
+    for (const details of copy.querySelectorAll('details')) details.open = true
+    for (const link of copy.querySelectorAll('a')) {
+      // ほかの人や後の自分が開けないリンクを残さない。セッションのトークンも含んでいる。
+      if (!/^(https?|mailto):/i.test(link.getAttribute('href') ?? '')) link.replaceWith(...link.childNodes)
+    }
+    for (const code of copy.querySelectorAll('pre > code')) code.replaceWith(...code.childNodes)
+    await embedImages(copy)
+    writeStyles(copy)
+    return portableHtml(copy)
+  } finally {
+    stage.remove()
+  }
 }
 
 /** 本文を写し、画面のための部品を文字に直すか取り除いて、画面の外に置く。大きさと書式は、置いてはじめて決まる。 */
@@ -52,4 +78,117 @@ function writeListMarkers(copy: HTMLElement) {
       if (number !== null) number++
     }
   }
+}
+
+/** 図とローカルの画像を、PNGにして埋め込む。SVGやWebPは、貼り付け先によって表示されない。 */
+async function embedImages(copy: HTMLElement) {
+  matchPictures(copy, 'light')
+  // ブラウザーは `<picture>` の画像を、この処理の後で選び直す。
+  await null
+  await Promise.all([
+    ...Array.from(copy.querySelectorAll('img'), embedImage),
+    ...Array.from(copy.querySelectorAll<SVGSVGElement>('.diagram > svg'), embedDrawing),
+  ])
+}
+
+async function embedImage(image: HTMLImageElement) {
+  const outer = image.closest('picture') ?? image
+  const url = image.currentSrc || image.src
+  if (url && !url.startsWith(`${location.origin}/`)) {
+    image.src = url
+    outer.replaceWith(image)
+    return
+  }
+  try {
+    image.loading = 'eager'
+    await image.decode()
+    const { width, height } = image
+    image.src = await toPng(url, width, height)
+    image.width = width
+    image.height = height
+    outer.replaceWith(image)
+  } catch {
+    // 画面でも、読み込めない画像の代わりに、この文字が見えている。
+    outer.replaceWith(image.alt)
+  }
+}
+
+/** 図を、写しの配色とフォントのまま、単独で描けるSVGにしてからPNGにする。 */
+async function embedDrawing(drawing: SVGSVGElement) {
+  const { width, height } = drawing.getBoundingClientRect()
+  const { backgroundColor, colorScheme, fontFamily } = getComputedStyle(drawing)
+  Object.assign(drawing.style, { backgroundColor, colorScheme, fontFamily })
+  for (const image of drawing.querySelectorAll('image')) {
+    const box = image.getBBox()
+    const png = await toPng(image.href.baseVal, box.width, box.height).catch(() => '')
+    image.setAttribute('href', png)
+  }
+  const image = new Image(width, height)
+  const svg = new XMLSerializer().serializeToString(drawing)
+  image.src = await toPng(`data:image/svg+xml,${encodeURIComponent(svg)}`, width, height)
+  image.alt = drawing.ariaLabel ?? ''
+  drawing.replaceWith(image)
+}
+
+async function toPng(url: string, width: number, height: number): Promise<string> {
+  const image = new Image()
+  image.src = url
+  await image.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = width * 2
+  canvas.height = height * 2
+  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/png')
+}
+
+const inheritedStyles = ['border-collapse', 'color', 'font-family', 'font-size', 'font-style', 'font-weight', 'list-style-type']
+const sides = ['top', 'right', 'bottom', 'left']
+
+/** 画面のCSSで決まる書式のうち、要素の種類だけでは貼り付け先に伝わらないものを、要素に直接書く。 */
+function writeStyles(copy: HTMLElement) {
+  const elements = [...copy.querySelectorAll<HTMLElement>('*')]
+  const styles = elements.map(styleOf)
+  elements.forEach((element, index) => {
+    if (styles[index]) element.setAttribute('style', styles[index])
+    else element.removeAttribute('style')
+  })
+}
+
+function styleOf(element: HTMLElement): string {
+  const style = getComputedStyle(element)
+  const parentStyle = getComputedStyle(element.parentElement!)
+  const names = inheritedStyles.filter((name) => style.getPropertyValue(name) !== parentStyle.getPropertyValue(name))
+  const borders = sides.filter((side) => style.getPropertyValue(`border-${side}-style`) !== 'none')
+  names.push(...borders.map((side) => `border-${side}`))
+  if (style.backgroundColor !== 'rgba(0, 0, 0, 0)') names.push('background-color')
+  // 枠も地の色もない要素の余白は、貼り付け先に合わせる。
+  if (borders.length > 0 || names.includes('background-color') || element.matches('table')) names.push('margin', 'padding')
+  return names.map((name) => `${name}: ${opaque(style.getPropertyValue(name))}`).join('; ')
+}
+
+/** 透き通る色を、白地に重ねた色にする。透き通る色を読めない貼り付け先がある。 */
+function opaque(value: string): string {
+  return value.replace(/rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/g, (_, red, green, blue, alpha) => {
+    const channels = [red, green, blue].map((channel) => Math.round(channel * alpha + 255 * (1 - alpha)))
+    return `rgb(${channels.join(', ')})`
+  })
+}
+
+const portableAttributes =
+  'align alt cite colspan datetime dir height href lang reversed rowspan src start style title type valign value width'.split(' ')
+
+/** 画面のための属性を除き、貼り付け先が知らない要素を `<div>` にする。 */
+function portableHtml(copy: HTMLElement): string {
+  for (const element of copy.querySelectorAll('details, summary, section, figure, figcaption')) {
+    const block = document.createElement('div')
+    block.setAttribute('style', element.getAttribute('style') ?? '')
+    block.append(...element.childNodes)
+    element.replaceWith(block)
+  }
+  for (const element of copy.querySelectorAll('*')) {
+    for (const name of element.getAttributeNames()) {
+      if (!portableAttributes.includes(name)) element.removeAttribute(name)
+    }
+  }
+  return `<div>${copy.innerHTML}</div>`
 }

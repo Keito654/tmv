@@ -53,6 +53,73 @@ test('テキストは、画面に見える文字だけをコピーする', async
   ])
 })
 
+test.describe('書式付き', () => {
+  /** CSSのない白いページの編集欄に貼り付ける。 */
+  async function paste(page: Page) {
+    const target = await page.context().newPage()
+    await target.setContent('<!doctype html><div contenteditable></div>')
+    const editor = target.locator('[contenteditable]')
+    await editor.focus()
+    await target.keyboard.press('ControlOrMeta+V')
+    await expect(editor).not.toBeEmpty()
+    return editor
+  }
+
+  test('CSSのない所に貼っても、見出し、表の罫線、コードの色が、白地に合う配色で残る', async ({ page, workspace }) => {
+    const source = '# 見出し\n\n本文\n\n| 列A |\n|---|\n| `code` |\n\n```js\nconst a = 1\n```\n\n> [!NOTE]\n> 注意\n'
+    workspace.write('a.md', source)
+    await page.goto((await workspace.open('a.md')).url)
+
+    await copy(page, '書式付き')
+    const pasted = await paste(page)
+
+    await expect(pasted.locator('h1')).toHaveText('見出し')
+    await expect(pasted.locator('h1')).toHaveCSS('font-size', '32px')
+    await expect(pasted.locator('td')).toHaveCSS('border-left', '1px solid rgb(209, 217, 224)')
+    await expect(pasted.locator('td code')).toHaveCSS('background-color', 'rgb(240, 241, 243)')
+    await expect(pasted.locator('pre')).toHaveCSS('background-color', 'rgb(246, 248, 250)')
+    await expect(pasted.locator('pre')).toHaveText('const a = 1')
+    await expect(pasted.getByText('const')).toHaveCSS('color', 'rgb(207, 34, 46)')
+    await expect(pasted.getByText('注意').locator('..')).toHaveCSS('border-left', '4px solid rgb(9, 105, 218)')
+    const html = await pasted.innerHTML()
+    expect(html).not.toMatch(/light-dark|var\(/)
+    expect(await clipboardText(page)).toContain('列A')
+  })
+
+  test('画像と図を埋め込み、ローカルのファイルのURLを残さない', async ({ page, workspace }) => {
+    workspace.copySamples()
+    workspace.write('明.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>')
+    workspace.write('暗.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/>')
+    const picture = '<picture><source media="(prefers-color-scheme: dark)" srcset="暗.svg"><img src="明.svg" alt="ロゴ"></picture>'
+    workspace.write(
+      'a.md',
+      `![画像](images/square.png) ${picture} ![ない画像](ない.png) ![外部の画像](https://img.example.com/a.png)\n\n` +
+        '```mermaid\nflowchart LR\nA[図] --> B\nclick A "links.md"\n```\n\n[文書](links.md) [ページ内](#見出し) [外部](https://example.com/)\n',
+    )
+    await page.route('https://img.example.com/**', (route) => route.abort())
+    const { url } = await workspace.open('a.md')
+    await page.goto(url)
+    await expect(page.locator('.diagram svg')).toBeVisible()
+
+    await copy(page, '書式付き')
+    const pasted = await paste(page)
+
+    for (const [name, width] of [['画像', 96], ['ロゴ', 40]] as const) {
+      await expect(pasted.getByAltText(name, { exact: true })).toHaveJSProperty('width', width)
+      await expect(pasted.getByAltText(name, { exact: true })).toHaveJSProperty('naturalWidth', width * 2)
+    }
+    expect((await pasted.getByAltText('図').boundingBox())!.width).toBeGreaterThan(100)
+    await expect(pasted).toContainText('ない画像')
+    await expect(pasted.getByRole('link')).toHaveText(['外部'])
+    const sources = await pasted.locator('img').evaluateAll((images) => images.map((image) => (image as HTMLImageElement).src.slice(0, 29)))
+    expect(sources.sort()).toEqual(['data:image/png;base64,iVBORw0', 'data:image/png;base64,iVBORw0', 'data:image/png;base64,iVBORw0', 'https://img.example.com/a.png'])
+    const html = await page.evaluate(async () => (await (await navigator.clipboard.read())[0]!.getType('text/html')).text())
+    expect(html).not.toContain(new URL(url).pathname.split('/')[1])
+    expect(html).not.toContain('127.0.0.1')
+    expect(html).not.toContain('<button')
+  })
+})
+
 test('コピーできなければ、エラーを見せる', async ({ page, workspace }) => {
   workspace.write('a.md', '# 文書A\n')
   await page.goto((await workspace.open('a.md')).url)

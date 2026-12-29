@@ -10,11 +10,12 @@ interface Props {
   onCopy: ((format: CopyFormat) => void) | null
 }
 
-export type CopyFormat = 'markdown' | 'text'
+export type CopyFormat = 'markdown' | 'text' | 'html'
 
 export const copyFormats: Record<CopyFormat, string> = {
   markdown: 'Markdown',
   text: 'テキスト',
+  html: '書式付き（HTML）',
 }
 
 export function Toolbar({ theme, width, onChange, onReload, onCopy }: Props) {

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { copyMarkdown, copyText } from './clipboard'
+import { copyHtml, copyMarkdown, copyText } from './clipboard'
 import { Notice, type Result } from './Notice'
 import { matchPictures } from './pictures'
 import { keepPosition } from './position'
@@ -48,6 +48,7 @@ export function App({ page }: { page: SessionPage }) {
     const formats = {
       markdown: () => copyMarkdown(opened!.source),
       text: () => copyText(content),
+      html: () => copyHtml(content),
     }
     try {
       await formats[format]()
