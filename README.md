@@ -1,26 +1,36 @@
 # tmv
 
-[mo](https://github.com/k1LoW/mo)を.NETで作り直したMarkdownビュアー。Windows(x64), macos(arm64), linux(x64)対応。
+[mo](https://github.com/k1LoW/mo)を.NETで作り直した、Markdownファイルをブラウザーで読むためのツール。Windows（x64）、macOS（arm64）、Linux（x64）に対応する。
 
 ## 機能
 
 ### 初版
 - GitHub風のMarkdown記法（表、タスクリスト、脚注など）
+- GitHub Alerts（`> [!NOTE]` など）
 - コードのシンタックスハイライト
-- Mermaidのレンダリング
-- Fullscreen zoom modal for images and Mermaid diagrams
-- dark theme Dark / light theme light theme
-- YAML frontmatter display (collapsible metadata block)
-- Copy content (Markdown / Text / HTML)
-- md内の検索
-- コンテンツの幅を広く／狭い表示狭く切り替える
-- ボタンによる再読み込み機能
+- Mermaidの図の表示
+- 画像とMermaidの図の拡大表示
+- ダークテーマとライトテーマの切り替え
+- 本文の幅の切り替え
+- ボタンによる再読み込み
+- 内容のコピー（Markdown、テキスト、書式付きのHTML）
+- YAML frontmatterの表示（折りたたみ）
+
+文書の中の検索には、ブラウザーの標準の検索を使う。
 
 ### 対応予定
-- ファイルグループ化
+- ファイルのグループ化
 - 目次パネル
-- ファイル名とコンテンツ全体を対象とした全文検索
-- 保存時にリアルタイムでファイルを再読み込み（CLI経由で開いたファイルの場合）
+- ファイル名と内容を対象とした全文検索
+- 保存時の自動再読み込み
+- 標準入力からの読み込み
+
+### 作らないもの
+- LaTeX数式
+- Raw表示
+- 文字サイズの変更
+- MDX
+- セッションの保存と復元
 
 ## 目指すもの
 - 軽量である
