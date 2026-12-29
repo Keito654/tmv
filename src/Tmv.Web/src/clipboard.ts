@@ -1,5 +1,5 @@
 import './clipboard.css'
-import { matchPictures } from './pictures'
+import { lightImage } from './pictures'
 
 export async function copyMarkdown(source: string): Promise<void> {
   await navigator.clipboard.writeText(source)
@@ -18,7 +18,8 @@ export async function copyHtml(content: Element): Promise<void> {
 }
 
 function toText(content: Element): string {
-  const { copy, stage } = stageCopy(content)
+  const copy = copyContent(content)
+  const stage = stageCopy(copy)
   writeListMarkers(copy)
   const text = copy.innerText
   stage.remove()
@@ -26,7 +27,9 @@ function toText(content: Element): string {
 }
 
 async function toHtml(content: Element): Promise<string> {
-  const { copy, stage } = stageCopy(content)
+  const copy = copyContent(content)
+  await keepLightImages(copy)
+  const stage = stageCopy(copy)
   try {
     for (const details of copy.querySelectorAll('details')) details.open = true
     for (const link of copy.querySelectorAll('a')) {
@@ -42,9 +45,9 @@ async function toHtml(content: Element): Promise<string> {
   }
 }
 
-/** 本文を写し、画面のための部品を文字に直すか取り除いて、画面の外に置く。大きさと書式は、置いてはじめて決まる。 */
-function stageCopy(content: Element) {
-  const copy = content.cloneNode(true) as HTMLElement
+/** 本文を写し、画面のための部品を文字に直すか取り除く。写しの画像は、画面に入れるまで読み込まれない。 */
+function copyContent(content: Element): HTMLElement {
+  const copy = document.implementation.createHTMLDocument().importNode(content, true) as HTMLElement
   for (const element of copy.querySelectorAll('button, .anchor, [data-footnote-backref]')) element.remove()
   for (const checkbox of copy.querySelectorAll('input')) {
     // 記号を付けない指定は、チェックボックスがなくなると外れる。
@@ -52,13 +55,17 @@ function stageCopy(content: Element) {
     checkbox.replaceWith(checkbox.checked ? '☑' : '☐')
   }
   for (const reference of copy.querySelectorAll('[data-footnote-ref]')) reference.textContent = `[${reference.textContent}]`
+  return copy
+}
 
+/** 写しを、画面の外に置く。大きさと書式は、置いてはじめて決まる。 */
+function stageCopy(copy: HTMLElement): HTMLElement {
   const stage = document.createElement('div')
   stage.className = 'clipboard-stage'
   stage.inert = true
   stage.append(copy)
   document.body.append(stage)
-  return { copy, stage }
+  return stage
 }
 
 /** リストの記号と番号は、画面には見えるが、`innerText` に含まれない。 */
@@ -80,11 +87,23 @@ function writeListMarkers(copy: HTMLElement) {
   }
 }
 
+/** `<picture>` と `srcset` の候補のうち、明るい画面で見える画像だけを残す。 */
+async function keepLightImages(copy: HTMLElement) {
+  const images = [...copy.querySelectorAll('img')]
+  const chosen = await Promise.all(images.map(lightImage))
+  for (const source of copy.querySelectorAll('source')) source.remove()
+  images.forEach((image, index) => {
+    for (const name of ['src', 'srcset', 'sizes', 'loading']) image.removeAttribute(name)
+    const { url, size, sizes } = chosen[index] ?? {}
+    if (!url) return
+    // 密度や幅の指定は、ローカルの画像の表示の大きさを測るために残す。
+    if (size && url.startsWith('/')) Object.assign(image, { srcset: url + size, sizes })
+    else image.src = url
+  })
+}
+
 /** 図とローカルの画像を、PNGにして埋め込む。SVGやWebPは、貼り付け先によって表示されない。 */
 async function embedImages(copy: HTMLElement) {
-  matchPictures(copy, 'light')
-  // ブラウザーは `<picture>` の画像を、この処理の後で選び直す。
-  await null
   await Promise.all([
     ...Array.from(copy.querySelectorAll('img'), embedImage),
     ...Array.from(copy.querySelectorAll<SVGSVGElement>('.diagram > svg'), embedDrawing),
@@ -93,17 +112,14 @@ async function embedImages(copy: HTMLElement) {
 
 async function embedImage(image: HTMLImageElement) {
   const outer = image.closest('picture') ?? image
-  const url = image.currentSrc || image.src
-  if (url && !url.startsWith(`${location.origin}/`)) {
-    image.src = url
+  if (image.src && !image.src.startsWith(`${location.origin}/`)) {
     outer.replaceWith(image)
     return
   }
   try {
-    image.loading = 'eager'
     await image.decode()
-    const { width, height } = image
-    image.src = await toPng(url, width, height)
+    const { currentSrc, width, height } = image
+    image.src = await toPng(currentSrc, width, height)
     image.width = width
     image.height = height
     outer.replaceWith(image)

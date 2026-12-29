@@ -1,3 +1,4 @@
+import { mapCandidates } from '../../pictures'
 import type { References } from '..'
 
 /** 本文や図のリンクと画像のURLを、画面から開けるURLに直す。開けないURLは取り除く。 */
@@ -24,12 +25,7 @@ export function resolveReferences(body: ParentNode, references: References): voi
   }
 
   for (const image of body.querySelectorAll('[srcset]')) {
-    const candidates = image.getAttribute('srcset')!.matchAll(/([^\s,]\S*[^\s,])(\s[^,]*)?/g)
-    const resolved = [...candidates].flatMap(([, url, size = '']) => {
-      const target = references.image(url!)
-      return target ? [target + size] : []
-    })
-    replaceAttribute(image, 'srcset', resolved.join(', '))
+    replaceAttribute(image, 'srcset', mapCandidates(image.getAttribute('srcset')!, references.image))
   }
 }
 

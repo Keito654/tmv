@@ -86,6 +86,36 @@ test.describe('書式付き', () => {
     expect(await clipboardText(page)).toContain('列A')
   })
 
+  test('ダークテーマからでも、明るい画面で見える画像をコピーする', async ({ page, workspace }) => {
+    const draw = (width: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20"/>`
+    for (const [name, width] of [['明', 40], ['暗', 50], ['予備', 60]] as const) workspace.write(`${name}.svg`, draw(width))
+    const light = '(prefers-color-scheme: light)'
+    const dark = '(prefers-color-scheme: dark)'
+    const external = 'https://img.example.com'
+    const pictures = [
+      `<source media="${light}" srcset="明.svg"><img alt="明だけ" src="暗.svg">`,
+      `<source media="${dark}" srcset="暗.svg"><source media="${light}" srcset="明.svg"><img alt="両方" src="予備.svg">`,
+      `<source media="${light} and (width < 1px)" srcset="予備.svg"><source media="${light} and (width >= 1px)" srcset="明.svg"><img alt="ほかの条件" src="暗.svg">`,
+      `<source type="image/x-unknown" srcset="予備.svg"><source media="${light}" type="image/svg+xml" srcset="明.svg"><img alt="種類" src="暗.svg">`,
+      `<source media="${light}" srcset="明.svg 2x"><img alt="密度" src="暗.svg" srcset="暗.svg 2x">`,
+      `<source media="${light}" srcset="予備.svg 1w, 明.svg 4000w" sizes="1000px"><img alt="幅" src="暗.svg">`,
+      `<source media="${light}" srcset="${external}/light.png"><img alt="外部" src="${external}/dark.png">`,
+    ]
+    workspace.write('a.md', ['# 見出し', ...pictures.map((picture) => `<picture>${picture}</picture>`)].join('\n\n'))
+    // 外部の画像が応答しなくても、選ぶ画像は変わらない。
+    await page.context().route(`${external}/**`, () => {})
+    await page.goto((await workspace.open('a.md')).url, { waitUntil: 'commit' })
+
+    await copy(page, '書式付き')
+    const pasted = await paste(page)
+
+    const width = (name: string) => pasted.getByAltText(name, { exact: true }).evaluate((image: HTMLImageElement) => image.width)
+    for (const name of ['明だけ', '両方', 'ほかの条件', '種類']) expect(await width(name), name).toBe(40)
+    expect(await width('密度')).toBe(20)
+    expect(await width('幅')).toBe(10)
+    await expect(pasted.getByAltText('外部')).toHaveAttribute('src', `${external}/light.png`)
+  })
+
   test('画像と図を埋め込み、ローカルのファイルのURLを残さない', async ({ page, workspace }) => {
     workspace.copySamples()
     workspace.write('明.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>')
