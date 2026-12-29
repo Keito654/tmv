@@ -1,0 +1,13 @@
+.toolbar {
+  position: fixed;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+@media print {
+  .toolbar {
+    display: none;
+  }
+}

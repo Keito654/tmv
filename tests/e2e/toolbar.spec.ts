@@ -1,0 +1,82 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from './test.ts'
+
+const light = 'rgb(255, 255, 255)'
+const dark = 'rgb(13, 17, 23)'
+
+const expectBackground = (page: Page, color: string) => expect(page.locator('body')).toHaveCSS('background-color', color)
+
+test.describe('テーマ', () => {
+  test.use({ colorScheme: 'dark' })
+  test.beforeEach(({ workspace }) => {
+    workspace.write('a.md', '# 文書A\n')
+    workspace.write('b.md', '# 文書B\n')
+  })
+
+  test('初めはOSに合わせ、ボタンで反対にし、次のセッションにも引き継ぐ', { tag: '@all-os' }, async ({ page, workspace }) => {
+    await page.goto((await workspace.open('a.md')).url)
+    await expectBackground(page, dark)
+
+    await page.getByRole('button', { name: 'ライトテーマにする' }).click()
+    await expectBackground(page, light)
+
+    await page.goto((await workspace.open('b.md')).url)
+    await expect(page.getByRole('heading', { name: '文書B' })).toBeVisible()
+    await expectBackground(page, light)
+    await page.getByRole('button', { name: 'ダークテーマにする' }).click()
+    await expectBackground(page, dark)
+
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expectBackground(page, dark)
+  })
+
+  test('選んだテーマと反対の色を、最初の描画でも見せない', async ({ context, page, workspace }) => {
+    const { url } = await workspace.open('a.md')
+    await context.addCookies([{ name: 'tmv-theme', value: 'light', url }])
+    // 本体のスクリプトが届く前に、何度か描画させる。
+    await page.route(/\/assets\/index-.*\.js$/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await route.continue()
+    })
+    await page.addInitScript(() => {
+      const probe = document.createElement('i')
+      probe.style.color = 'light-dark(white, black)'
+      const record = () => {
+        document.documentElement.append(probe)
+        performance.mark(getComputedStyle(probe).color)
+        probe.remove()
+        requestAnimationFrame(record)
+      }
+      requestAnimationFrame(record)
+    })
+
+    await page.goto(url)
+    await expect(page.getByRole('heading', { name: '文書A' })).toBeVisible()
+
+    const frames = await page.evaluate(() => performance.getEntriesByType('mark').map(({ name }) => name))
+    expect(frames.length).toBeGreaterThan(5)
+    expect(new Set(frames)).toEqual(new Set([light]))
+  })
+
+  test('保存した値が壊れていれば、OSに合わせる', async ({ context, page, workspace }) => {
+    const { url } = await workspace.open('a.md')
+    await context.addCookies([{ name: 'tmv-theme', value: 'blue', url }])
+
+    await page.goto(url)
+
+    await expect(page.getByRole('heading', { name: '文書A' })).toBeVisible()
+    await expectBackground(page, dark)
+  })
+
+  test('ダークテーマを選んでいても、印刷は明るい配色にし、ツールバーを出さない', async ({ context, page, workspace }) => {
+    const { url } = await workspace.open('a.md')
+    await context.addCookies([{ name: 'tmv-theme', value: 'dark', url }])
+    await page.goto(url)
+    await expect(page.getByRole('article')).toHaveCSS('color', 'rgb(240, 246, 252)')
+
+    await page.emulateMedia({ media: 'print' })
+
+    await expect(page.getByRole('article')).toHaveCSS('color', 'rgb(31, 35, 40)')
+    await expect(page.getByRole('button')).toHaveCount(0)
+  })
+})
