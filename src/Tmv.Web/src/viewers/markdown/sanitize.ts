@@ -12,8 +12,9 @@ const allowedAttributes =
 const purifier = createDOMPurify(window)
 
 purifier.addHook('uponSanitizeElement', (node) => {
+  if (!(node instanceof Element)) return
   // DOMPurifyは、isのある要素を中身の本文ごと捨てる。カスタム要素は使わないので、属性だけを外してよい。
-  if (node instanceof Element) node.removeAttribute('is')
+  node.removeAttribute('is')
 
   if (!(node instanceof HTMLInputElement)) return
   if (node.type === 'checkbox') node.disabled = true

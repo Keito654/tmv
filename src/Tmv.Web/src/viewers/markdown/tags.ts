@@ -38,13 +38,14 @@ export function keepAllowedTags(html: string): string {
   const endOfComment = reader(html, /-?>|[^]*?--!?>/y)
   const endOfDeclaration = reader(html, /[^>]*>/y)
   const endOfTag = tagReader(html)
-  let kept = ''
+  let result = ''
+  // ここまでは `result` に写した。大半は許可したタグなので、変える所に来たときにまとめて写す。
+  let copied = 0
   let position = 0
   for (;;) {
     opening.lastIndex = position
     const found = opening.exec(html)
-    if (!found) return kept + html.slice(position)
-    kept += html.slice(position, found.index)
+    if (!found) return result + html.slice(copied)
     position = opening.lastIndex
 
     const [text, comment, declaration, name] = found
@@ -54,9 +55,12 @@ export function keepAllowedTags(html: string): string {
     else if (declaration) end = endOfDeclaration(position)
     else if (tag && !literalTags.has(tag)) end = endOfTag(position)
 
-    if (!end) kept += text.replaceAll('<', '&lt;')
-    else if (keptTags.has(tag)) kept += html.slice(found.index, end)
     position = end || position
+    if (end && keptTags.has(tag)) continue
+
+    result += html.slice(copied, found.index)
+    if (!end) result += text.replaceAll('<', '&lt;')
+    copied = position
   }
 }
 
