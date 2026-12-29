@@ -100,3 +100,66 @@ test.describe('画像', () => {
     await expect(page.getByRole('heading', { name: 'GitHub記法' })).toBeVisible()
   })
 })
+
+test.describe('図', () => {
+  test('クリックで開き、拡大しても図として描き直す', async ({ page, workspace }) => {
+    const nodes = Array.from({ length: 12 }, (_, i) => `n${i}[項目${i}] --> n${i + 1}`)
+    const file = workspace.write('a.md', ['```mermaid', 'flowchart LR', ...nodes, '```'].join('\n'))
+    await page.goto((await workspace.open(file)).url)
+
+    await page.locator('.diagram svg').click()
+    const drawing = zoom(page).locator('svg')
+    const initial = await box(drawing)
+    expect(initial.x).toBeGreaterThan(0)
+    expect(initial.x + initial.width).toBeLessThan(viewport.width)
+    await expect(zoom(page).getByText('項目5')).toBeInViewport()
+
+    await page.mouse.move(500, 350)
+    for (let i = 0; i < 5; i++) await page.mouse.wheel(0, -400)
+    // clientWidthは、描いた後に引き伸ばしただけでは変わらない。
+    await expect.poll(() => drawing.evaluate((svg) => svg.clientWidth)).toBeGreaterThan(viewport.width * 5)
+
+    await page.keyboard.press('Escape')
+    await expect(zoom(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '図を拡大' })).toBeFocused()
+  })
+
+  test('キーボードだけで開いて閉じられる', async ({ page, workspace }) => {
+    const file = workspace.write('a.md', '```mermaid\npie\n"犬" : 3\n"猫" : 1\n```\n')
+    await page.goto((await workspace.open(file)).url)
+    const opener = page.getByRole('button', { name: '図を拡大' })
+    await expect(opener).toHaveCount(1)
+
+    await page.keyboard.press('Tab')
+    await expect(opener).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(zoom(page).getByText('犬')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(zoom(page)).toHaveCount(0)
+    await expect(opener).toBeFocused()
+  })
+
+  test('拡大した図のリンクは、つかんで動かしても開かず、押せば閉じて移る', async ({ page, workspace }) => {
+    const file = workspace.write(
+      'a.md',
+      `\`\`\`mermaid\nflowchart LR\nA[節へ] --> B\nclick A "#節"\n\`\`\`\n\n${'段落\n\n'.repeat(60)}## 節\n\n${'段落\n\n'.repeat(60)}`,
+    )
+    await page.goto((await workspace.open(file)).url)
+    const { x, y, width, height } = await box(page.locator('.diagram svg'))
+    await page.mouse.click(x + width / 2, y + height - 2)
+    const link = zoom(page).getByRole('link', { name: '節へ' })
+
+    const before = await box(link)
+    await page.mouse.move(before.x + 20, before.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(before.x + 80, before.y + 50, { steps: 5 })
+    await page.mouse.up()
+    await expect.poll(async () => (await box(link)).x - before.x).toBeCloseTo(60)
+    expect(new URL(page.url()).hash).toBe('')
+
+    await link.click()
+    await expect(zoom(page)).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: '節' })).toBeInViewport()
+    expect(await page.evaluate(() => document.activeElement!.closest('h2')?.textContent)).toBe('節')
+  })
+})
