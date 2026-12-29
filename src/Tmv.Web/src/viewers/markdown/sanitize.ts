@@ -20,9 +20,27 @@ purifier.addHook('uponSanitizeElement', (node) => {
   else node.remove()
 })
 
+/** GitHubがタグとして扱わず、文字で見せるもの。GFMの仕様の「Disallowed Raw HTML」にあたる。 */
+const literalTag = /<(?=\/?(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)[\s/>])/gi
+
+/** コメントか、1つのタグ。属性の値の中の `>` では終わらない。 */
+const commentOrTag = /<!(?=--)[^]*?(?:-->|$)|<\/?([a-z][^\s/>]*)(?:[^=>]+|=\s*(?:"[^"]*"|'[^']*')|=)*>?/gi
+
+// ブラウザーは `<image>` を `<img>` として読む。
+const parsedTags = new Set([...allowedTags.split(' '), 'image'])
+
+/**
+ * 残さないタグは、ブラウザーに読ませる前に外す。
+ * 読ませると、`<style>` や `<svg>` などの後ろの本文がその要素の中身になり、要素と一緒に消える。
+ */
+const unwrapTags = (html: string): string =>
+  html
+    .replace(literalTag, '&lt;')
+    .replace(commentOrTag, (found, tag?: string) => (!tag || parsedTags.has(tag.toLowerCase()) ? found : ''))
+
 /** 信用できないHTMLを、画面の文書とは別の文書に属する、安全な断片にする。 */
 export function sanitize(html: string): DocumentFragment {
-  return purifier.sanitize(html, {
+  return purifier.sanitize(unwrapTags(html), {
     RETURN_DOM_FRAGMENT: true,
     ALLOWED_TAGS: allowedTags.split(' '),
     ALLOWED_ATTR: allowedAttributes.split(' '),
