@@ -2,6 +2,7 @@ import { createElement, render } from 'preact'
 import { afterEach } from 'vitest'
 import { referencesFrom } from '../src/references'
 import { sessionPage } from '../src/sessionPage'
+import '../src/styles.css'
 import { viewerFor } from '../src/viewers'
 
 let container: HTMLElement | undefined

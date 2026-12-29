@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import type { Viewer, ViewerProps } from '..'
 import { convertAlerts } from './alerts'
+import './markdown.css'
 import { resolveReferences } from './resolveReferences'
 import { sanitize } from './sanitize'
 import { toHtml } from './syntax'

@@ -1,0 +1,433 @@
+.markdown-body {
+  overflow-wrap: break-word;
+
+  /* floatした画像を、本文の外にはみ出させない。 */
+  display: flow-root;
+
+  > :first-child {
+    margin-top: 0;
+  }
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+
+  p,
+  blockquote,
+  ul,
+  ol,
+  dl,
+  table,
+  pre,
+  details {
+    margin: 0 0 1rem;
+  }
+
+  a[href] {
+    color: var(--accent);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  b,
+  strong,
+  th,
+  dt {
+    font-weight: 600;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    position: relative;
+    margin: 1.5rem 0 1rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  h1 {
+    padding-bottom: 0.3em;
+    border-bottom: 1px solid var(--border-muted);
+    font-size: 2em;
+  }
+
+  h2 {
+    padding-bottom: 0.3em;
+    border-bottom: 1px solid var(--border-muted);
+    font-size: 1.5em;
+  }
+
+  h3 {
+    font-size: 1.25em;
+  }
+
+  h4 {
+    font-size: 1em;
+  }
+
+  h5 {
+    font-size: 0.875em;
+  }
+
+  h6 {
+    color: var(--text-muted);
+    font-size: 0.85em;
+  }
+
+  .anchor {
+    position: absolute;
+    top: 0;
+    left: -1.5rem;
+    width: 1.5rem;
+    height: 1lh;
+    outline: none;
+    scroll-margin-top: 1rem;
+
+    &::before {
+      position: absolute;
+      inset: 0;
+      background: var(--text);
+      content: '';
+      mask: url('@primer/octicons/build/svg/link-16.svg') left center / 1rem no-repeat;
+      opacity: 0;
+    }
+  }
+
+  :is(h1, h2, h3, h4, h5, h6):hover > .anchor::before,
+  .anchor:focus-visible::before {
+    opacity: 1;
+  }
+
+  summary {
+    cursor: pointer;
+
+    :is(h1, h2, h3, h4, h5, h6) {
+      display: inline-block;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+  }
+
+  blockquote {
+    padding: 0 1em;
+    border-left: 0.25em solid var(--border);
+    color: var(--text-muted);
+  }
+
+  blockquote,
+  td,
+  dd,
+  .markdown-alert {
+    > :first-child {
+      margin-top: 0;
+    }
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  ul,
+  ol {
+    padding-left: 2em;
+
+    :is(ul, ol) {
+      margin-bottom: 0;
+    }
+  }
+
+  :is(ul, ol) ol {
+    list-style-type: lower-roman;
+  }
+
+  :is(ul, ol) :is(ul, ol) ol {
+    list-style-type: lower-alpha;
+  }
+
+  /* 番号の種類の指定は、入れ子の深さより優先する。 */
+  ol[type='1'] {
+    list-style-type: decimal;
+  }
+
+  ol[type='a' s] {
+    list-style-type: lower-alpha;
+  }
+
+  ol[type='A' s] {
+    list-style-type: upper-alpha;
+  }
+
+  ol[type='i' s] {
+    list-style-type: lower-roman;
+  }
+
+  ol[type='I' s] {
+    list-style-type: upper-roman;
+  }
+
+  li > p {
+    margin-top: 1rem;
+  }
+
+  li + li {
+    margin-top: 0.25em;
+  }
+
+  li:has(> input:first-child, > p:first-child > input:first-child) {
+    list-style-type: none;
+
+    input {
+      margin: 0 0.2em 0.25em -1.4em;
+      vertical-align: middle;
+    }
+  }
+
+  dt {
+    margin-top: 1rem;
+    font-style: italic;
+  }
+
+  dd {
+    margin: 0 0 1rem;
+    padding: 0 1rem;
+  }
+
+  table {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    overflow: auto;
+    border-collapse: collapse;
+    font-variant: tabular-nums;
+  }
+
+  th,
+  td {
+    padding: 6px 13px;
+    border: 1px solid var(--border);
+  }
+
+  tr {
+    border-top: 1px solid var(--border-muted);
+    background: var(--background);
+
+    &:nth-child(2n) {
+      background: var(--background-muted);
+    }
+  }
+
+  img {
+    box-sizing: content-box;
+    max-width: 100%;
+
+    &[align='right'] {
+      padding-left: 20px;
+    }
+
+    &[align='left'] {
+      padding-right: 20px;
+    }
+  }
+
+  hr {
+    height: 0.25em;
+    margin: 1.5rem 0;
+    border: 0;
+    background: var(--border);
+  }
+
+  sub,
+  sup {
+    position: relative;
+    font-size: 75%;
+    line-height: 0;
+    vertical-align: baseline;
+  }
+
+  sub {
+    bottom: -0.25em;
+  }
+
+  sup {
+    top: -0.5em;
+  }
+
+  mark {
+    background: var(--background-mark);
+    color: var(--text);
+  }
+
+  code,
+  samp,
+  tt,
+  kbd,
+  pre {
+    font-family: var(--font-code);
+    font-size: 85%;
+  }
+
+  code,
+  tt {
+    padding: 0.2em 0.4em;
+    border-radius: 6px;
+    background: var(--background-code);
+    white-space: break-spaces;
+  }
+
+  :is(h1, h2, h3, h4, h5, h6) :is(code, tt) {
+    padding: 0 0.2em;
+    font-size: inherit;
+  }
+
+  pre {
+    padding: 1rem;
+    overflow: auto;
+    border-radius: 6px;
+    background: var(--background-muted);
+    color: var(--text);
+    line-height: 1.45;
+    overflow-wrap: normal;
+
+    code {
+      padding: 0;
+      background: none;
+      font-size: 100%;
+      white-space: pre;
+    }
+  }
+
+  kbd {
+    display: inline-block;
+    padding: 0.25rem;
+    border: 1px solid var(--border-muted);
+    border-radius: 6px;
+    background: var(--background-muted);
+    box-shadow: inset 0 -1px 0 var(--border-muted);
+    font-size: 11px;
+    line-height: 10px;
+    vertical-align: middle;
+  }
+
+  .markdown-alert {
+    margin-bottom: 1rem;
+    padding: 0.5rem 1rem;
+    border-left: 0.25em solid var(--border);
+  }
+
+  .markdown-alert-title {
+    display: flex;
+    align-items: center;
+    font-weight: 500;
+    line-height: 1;
+
+    &::before {
+      width: 1rem;
+      height: 1rem;
+      margin-right: 0.5rem;
+      background: currentColor;
+      content: '';
+      mask: var(--icon);
+    }
+  }
+
+  .markdown-alert-note {
+    --icon: url('@primer/octicons/build/svg/info-16.svg');
+
+    border-color: var(--accent-emphasis);
+
+    > .markdown-alert-title {
+      color: var(--accent);
+    }
+  }
+
+  .markdown-alert-tip {
+    --icon: url('@primer/octicons/build/svg/light-bulb-16.svg');
+
+    border-color: var(--success-emphasis);
+
+    > .markdown-alert-title {
+      color: var(--success);
+    }
+  }
+
+  .markdown-alert-important {
+    --icon: url('@primer/octicons/build/svg/report-16.svg');
+
+    border-color: var(--done-emphasis);
+
+    > .markdown-alert-title {
+      color: var(--done);
+    }
+  }
+
+  .markdown-alert-warning {
+    --icon: url('@primer/octicons/build/svg/alert-16.svg');
+
+    border-color: var(--attention-emphasis);
+
+    > .markdown-alert-title {
+      color: var(--attention);
+    }
+  }
+
+  .markdown-alert-caution {
+    --icon: url('@primer/octicons/build/svg/stop-16.svg');
+
+    border-color: var(--danger-emphasis);
+
+    > .markdown-alert-title {
+      color: var(--danger);
+    }
+  }
+
+  [data-footnote-ref] {
+    scroll-margin-top: 2rem;
+
+    &::before {
+      content: '[';
+    }
+
+    &::after {
+      content: ']';
+    }
+  }
+
+  [data-footnotes] {
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 12px;
+
+    > ol {
+      padding-left: 1rem;
+    }
+
+    li {
+      position: relative;
+      scroll-margin-top: 1rem;
+
+      /* 本文から移ってきた脚注を、番号ごと囲む。 */
+      &:focus {
+        outline: none;
+        color: var(--text);
+
+        &::before {
+          position: absolute;
+          inset: -0.5rem -0.5rem -0.5rem -1.5rem;
+          border: 2px solid var(--accent-emphasis);
+          border-radius: 6px;
+          content: '';
+          pointer-events: none;
+        }
+      }
+    }
+  }
+}

@@ -95,9 +95,10 @@ describe('画面の枠を乗っ取れない', () => {
     expect(names.filter(Boolean).every((name) => name.startsWith('user-content-'))).toBe(true)
   })
 
-  test('閉じすぎたタグがあっても、本文の外に出ない', () => {
-    const article = show('</article></main></body>\n\n後')
+  test('閉じすぎたタグや大きな画像でも、本文の外に出ない', () => {
+    const article = show('</article></main></body><img src="a.png" width="99999" height="10">\n\n後')
     expect(article.parentElement?.children).toHaveLength(1)
     expect(article.lastElementChild?.textContent).toBe('後')
+    expect(article.querySelector('img')!.getBoundingClientRect().width).toBeLessThanOrEqual(article.getBoundingClientRect().width)
   })
 })

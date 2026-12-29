@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { referencesFrom } from './references'
 import type { SessionPage } from './sessionPage'
-import { viewerFor } from './viewers'
+import { type References, viewerFor } from './viewers'
 
 type Content =
   | { state: 'loading' }
@@ -30,6 +30,10 @@ export function App({ page }: { page: SessionPage }) {
     void load(page.sourceUrl).then(setContent)
   }, [page])
 
+  return <main>{view(content, page, references)}</main>
+}
+
+function view(content: Content, page: SessionPage, references: References) {
   switch (content.state) {
     case 'loading':
       return null

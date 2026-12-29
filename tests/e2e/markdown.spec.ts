@@ -2,6 +2,18 @@ import { expect, test } from './test.ts'
 
 test.beforeEach(({ workspace }) => workspace.copySamples())
 
+test('OSの設定に合わせて、明暗を切り替える', async ({ page, workspace }) => {
+  const session = await workspace.open('basic.md')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto(session.url)
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(page.getByRole('article')).toHaveCSS('color', 'rgb(31, 35, 40)')
+
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(13, 17, 23)')
+  await expect(page.getByRole('article')).toHaveCSS('color', 'rgb(240, 246, 252)')
+})
+
 test('ローカルの画像を、相対パス、../、絶対パスで表示する', { tag: '@all-os' }, async ({ page, workspace }) => {
   const absolute = `${workspace.folder.replaceAll('\\', '/')}/images/square.png`
   const file = workspace.write('下/画像.md', `![相対](../images/figure.svg)\n\n![絶対](<${absolute}>)\n\n<img src="絵 1.svg" alt="HTML">\n`)

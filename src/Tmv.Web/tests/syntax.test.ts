@@ -103,6 +103,12 @@ describe('GitHub Alerts', () => {
     expect(article.querySelector('blockquote')).toBeNull()
   })
 
+  test('種類ごとに色が違う', () => {
+    const article = show(['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'].map((name) => `> [!${name}]\n> x`).join('\n\n'))
+    const colors = Array.from(article.querySelectorAll('.markdown-alert'), (alert) => getComputedStyle(alert).borderLeftColor)
+    expect(new Set(colors).size).toBe(5)
+  })
+
   // 期待する結果は、GitHubの /markdown APIで確かめた。
   test.each([
     ['小文字と行末の空白', '> [!note]  \n> 本文', '本文'],
