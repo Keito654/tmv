@@ -1,0 +1,179 @@
+import { afterEach, describe, expect, test } from 'vitest'
+import { attributes, showDrawn, texts } from './show'
+
+const mermaid = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``
+
+test.each([
+  ['フローチャート', 'flowchart LR\nA[開始] --> B[終了]', ['開始', '終了']],
+  ['シーケンス図', 'sequenceDiagram\n利用者->>tmv: 開く', ['利用者', 'tmv', '開く']],
+  ['クラス図', 'classDiagram\nclass 動物 {\n+鳴く() void\n}', ['動物', '+鳴く() : void']],
+  ['状態遷移図', 'stateDiagram-v2\n待機 --> 実行: 押す', ['待機', '実行', '押す']],
+  ['ER図', 'erDiagram\n著者 ||--o{ 文書 : 書く', ['著者', '文書', '書く']],
+  ['ガントチャート', 'gantt\ndateFormat YYYY-MM-DD\n作業 :a, 2026-01-01, 3d', ['作業']],
+  ['円グラフ', 'pie title 割合\n"犬" : 3\n"猫" : 1', ['割合', '犬', '75%']],
+])('Mermaidのコードブロックを図にする: %s', async (_, source, labels) => {
+  const article = await showDrawn(mermaid(source))
+
+  const [drawing] = article.querySelectorAll<SVGSVGElement>('svg')
+  expect(texts(drawing!, 'text')).toEqual(expect.arrayContaining(labels))
+  expect(drawing!.getBoundingClientRect().width).toBeGreaterThan(50)
+  expect(article.querySelector('pre')).toBeNull()
+})
+
+test('言語名の大文字と小文字を区別しない', async () => {
+  const article = await showDrawn('```Mermaid\npie\n"a" : 1\n```')
+  expect(article.querySelector('svg')).not.toBeNull()
+})
+
+describe('構文エラー', () => {
+  test('エラーの内容と元のコードを表示し、間違いのある所に印を付ける', async () => {
+    const source = 'flowchart LR\n  A[開始] --> --> B'
+    const article = await showDrawn(mermaid(source))
+
+    const message = article.querySelector('figcaption')!.textContent
+    expect(message).toContain('図を描画できません（2行目の13文字目）')
+    expect(message).toContain('Expected a node id')
+    expect(article.querySelector('pre')!.textContent.trimEnd()).toBe(source)
+    expect(texts(article, 'mark').map((text) => text.trim())).toEqual(['-->'])
+    expect(article.querySelector('svg')).toBeNull()
+  })
+
+  test.each([
+    ['知らない種類', '<b>図の種類</b>を書き忘れた'],
+    ['空', ''],
+  ])('間違いの場所が決まらないときは、内容とコードだけを表示する: %s', async (_, source) => {
+    const article = await showDrawn(mermaid(source))
+
+    expect(article.querySelector('figcaption')!.textContent).toMatch(/^図を描画できません: No diagram type detected/)
+    expect(article.querySelector('pre')!.textContent.trim()).toBe(source)
+    expect(article.querySelector('mark, b')).toBeNull()
+  })
+
+  test('ほかの図と本文に影響しない', async () => {
+    const article = await showDrawn(
+      ['# 見出し', mermaid('pie\n"前" : 1'), mermaid('pie\n"a" : x'), '本文', mermaid('pie\n"後" : 1')].join('\n\n'),
+    )
+
+    expect(texts(article, 'h1, p')).toEqual(['見出し', '本文'])
+    expect([...article.querySelectorAll('.diagram')].map((figure) => figure.lastElementChild!.localName)).toEqual([
+      'button',
+      'pre',
+      'button',
+    ])
+  })
+})
+
+test.each([
+  ['文書', '"b.md"', '/token/view/docs/b.md', null],
+  ['上のフォルダーの文書', '"../b.md#節"', '/token/view/b.md#%E7%AF%80', null],
+  ['新しいタブを指定した文書', '"b.md" "説明" _blank', '/token/view/docs/b.md', null],
+  ['ページ内', '"#節"', '#節', null],
+  ['ファイル', '"a.pdf"', '/token/file/docs/a.pdf', '_blank'],
+  ['外部のサイト', '"https://example.com/a"', 'https://example.com/a', '_blank'],
+])('図の中のリンクを、本文のリンクと同じ規則で開く: %s', async (_, destination, href, target) => {
+  const article = await showDrawn(mermaid(`flowchart LR\nA[図] --> B\nclick A ${destination}`))
+
+  const link = article.querySelector('svg a')!
+  expect(link.textContent).toBe('図')
+  expect([link.getAttribute('href'), link.getAttribute('target')]).toEqual([href, target])
+})
+
+test('図の中の画像を、本文の画像と同じ規則で読み込む', async () => {
+  const nodes = ['images/a.png', 'https://img.example.com/a.png', 'http://img.example.com/a.png'].map(
+    (url, index) => `n${index}@{ img: "${url}", w: 60, h: 60 }`,
+  )
+  const article = await showDrawn(mermaid(['flowchart LR', ...nodes].join('\n')))
+
+  expect(attributes(article, 'image', 'href')).toEqual([
+    '/token/file/docs/images/a.png',
+    'https://img.example.com/a.png',
+    null,
+  ])
+})
+
+declare global {
+  interface Window {
+    attacked?: boolean
+  }
+}
+
+test.each([
+  'click A "javascript:window.attacked=true"',
+  'click A "java\tscript:window.attacked=true"',
+  'click A "&#106;avascript:window.attacked=true"',
+  'click A call attack()',
+  'click A href "javascript:window.attacked=true" "説明" _self',
+  'B["<img src=x onerror=window.attacked=true>"]',
+  'B["<script>window.attacked=true</script>"]',
+  'B["</text></svg><img src=x onerror=window.attacked=true>"]',
+  'B["`[リンク](javascript:window.attacked=true)`"]',
+  'B@{ img: "javascript:window.attacked=true", w: 60, h: 60 }',
+  'style A fill:url(javascript:window.attacked=true)',
+  'classDef x fill:red;}</style><script>window.attacked=true</script>\nclass A x',
+])('図の中のスクリプトを残さない: %s', async (line) => {
+  window.attacked = undefined
+  const article = await showDrawn(mermaid(`flowchart LR\nA[図]\n${line}`))
+
+  for (const element of article.querySelectorAll('svg *')) {
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+  }
+  await new Promise((resolve) => setTimeout(resolve, 20))
+
+  expect(window.attacked).toBeUndefined()
+  expect(article.querySelector('script, style, img, iframe, foreignObject')).toBeNull()
+  const scripts = Array.from(article.querySelectorAll('svg *'))
+    .flatMap((element) => Array.from(element.attributes, ({ name, value }) => `${name}=${value}`))
+    .filter((attribute) => /^on|=\s*javascript:/i.test(attribute))
+  expect(scripts).toEqual([])
+})
+
+describe('配色', () => {
+  const scheme = (value: string) => {
+    document.documentElement.style.colorScheme = value
+  }
+  afterEach(() => scheme(''))
+
+  const color = (element: Element) => getComputedStyle(element).fill
+  const brightness = (element: Element) =>
+    color(element)
+      .match(/\d+/g)!
+      .slice(0, 3)
+      .reduce((sum, channel) => sum + Number(channel), 0) / 3
+
+  test('描き直さずに、画面の明暗に付いてくる', async () => {
+    const article = await showDrawn(mermaid('flowchart LR\nA[図]'))
+    const [box, label] = [article.querySelector('rect')!, article.querySelector('text')!]
+
+    scheme('light')
+    expect(brightness(box)).toBeGreaterThan(200)
+    expect(brightness(label)).toBeLessThan(80)
+    scheme('dark')
+    expect(brightness(box)).toBeLessThan(80)
+    expect(brightness(label)).toBeGreaterThan(200)
+  })
+
+  test('作者が付けた色は変えず、上の文字を読める色にする', async () => {
+    const article = await showDrawn(mermaid('flowchart LR\nA[図]\nstyle A fill:#ffffff'))
+    const [box, label] = [article.querySelector('rect')!, article.querySelector('text')!]
+
+    for (const value of ['light', 'dark']) {
+      scheme(value)
+      expect(brightness(box)).toBe(255)
+      expect(brightness(label)).toBeLessThan(80)
+    }
+  })
+
+  test.each([
+    ['forest', 255],
+    ['redux-dark', 17],
+  ])('作者が配色を選んだ図は、その配色に合う地の色に置く: %s', async (theme, expected) => {
+    const article = await showDrawn(mermaid(`---\nconfig:\n  theme: ${theme}\n---\nflowchart LR\nA[図]`))
+    const drawing = article.querySelector('svg')!
+
+    for (const value of ['light', 'dark']) {
+      scheme(value)
+      const background = getComputedStyle(drawing).backgroundColor.match(/\d+/g)!.map(Number)
+      expect(background[1]).toBe(expected)
+    }
+  })
+})

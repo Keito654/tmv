@@ -24,10 +24,12 @@ test('見本を表示し、本文の外部画像のほかは外部と通信し�
     ['code.md', 'コード'],
     ['html.md', '生HTML'],
     ['links.md', 'リンク'],
+    ['mermaid.md', 'Mermaid'],
   ] as const) {
     const session = await workspace.open(file)
     await page.goto(session.url, { waitUntil: 'networkidle' })
     await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
+    await expect(page.locator('[aria-busy]')).toHaveCount(0)
     await expect(page).toHaveTitle(file)
   }
 

@@ -1,7 +1,7 @@
 import type { References } from '..'
 
-/** 本文のリンクと画像のURLを、画面から開けるURLに直す。開けないURLは取り除く。 */
-export function resolveReferences(body: DocumentFragment, references: References): void {
+/** 本文や図のリンクと画像のURLを、画面から開けるURLに直す。開けないURLは取り除く。 */
+export function resolveReferences(body: ParentNode, references: References): void {
   for (const anchor of body.querySelectorAll('a[href]')) {
     const link = references.link(anchor.getAttribute('href')!)
     if (!link) {
@@ -17,6 +17,10 @@ export function resolveReferences(body: DocumentFragment, references: References
 
   for (const image of body.querySelectorAll('img[src]')) {
     replaceAttribute(image, 'src', references.image(image.getAttribute('src')!))
+  }
+
+  for (const image of body.querySelectorAll('image[href]')) {
+    replaceAttribute(image, 'href', references.image(image.getAttribute('href')!))
   }
 
   for (const image of body.querySelectorAll('[srcset]')) {

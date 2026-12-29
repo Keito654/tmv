@@ -1,5 +1,5 @@
 import { createElement, render } from 'preact'
-import { afterEach } from 'vitest'
+import { afterEach, expect } from 'vitest'
 import { referencesFrom } from '../src/references'
 import { sessionPage } from '../src/sessionPage'
 import '../src/styles.css'
@@ -15,6 +15,13 @@ export function show(source: string, path = '/docs/a.md'): HTMLElement {
   const { View } = viewerFor(page.fileName)
   render(createElement(View, { source, references: referencesFrom(page), zoom: () => {} }), container)
   return container.querySelector('article')!
+}
+
+/** 図をすべて描き終えてから、本文の要素を返す。 */
+export async function showDrawn(source: string, path?: string): Promise<HTMLElement> {
+  const article = show(source, path)
+  await expect.poll(() => article.querySelector('[aria-busy]')).toBeNull()
+  return article
 }
 
 function clear() {

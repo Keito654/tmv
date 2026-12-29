@@ -25,7 +25,6 @@ test.each([
   ['未対応の言語', '```brainfuck\n+[<b>x</b>]\n```', '+[<b>x</b>]\n'],
   ['言語なし', '```\n  <b>x</b>\n```', '  <b>x</b>\n'],
   ['字下げ', '    <b>x</b>', '<b>x</b>\n'],
-  ['Mermaid', '```mermaid\ngraph TD; A-->B\n```', 'graph TD; A-->B\n'],
   ['閉じていない', '```\na', 'a'],
 ])('そのまま表示する: %s', (_, source, text) => {
   const code = show(source).querySelector('pre code')!

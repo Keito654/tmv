@@ -1,0 +1,93 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from './test.ts'
+
+const flowchart = (...lines: string[]) => ['```mermaid', 'flowchart LR', ...lines, '```'].join('\n')
+
+/** 縦に長い図。 */
+const tall = `\`\`\`mermaid\nflowchart TD\n${Array.from({ length: 12 }, (_, i) => `n${i} --> n${i + 1}`).join('\n')}\n\`\`\``
+
+const drawn = (page: Page) => expect(page.locator('[aria-busy]')).toHaveCount(0)
+
+test('Mermaidの資産は、図を含む文書でだけ読み込む', { tag: '@all-os' }, async ({ page, workspace }) => {
+  workspace.copySamples()
+  const assets: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/assets/')) assets.push(request.url())
+  })
+
+  await page.goto((await workspace.open('basic.md')).url, { waitUntil: 'networkidle' })
+  const html = await page.content()
+  expect(assets).not.toHaveLength(0)
+  expect(assets.filter((url) => !html.includes(new URL(url).pathname))).toEqual([])
+
+  const common = assets.length
+  assets.length = 0
+  await page.goto((await workspace.open('mermaid.md')).url)
+  await expect(page.locator('.diagram').first().getByText('文書を読み込む')).toBeVisible()
+  expect(assets.length).toBeGreaterThan(common)
+})
+
+test('画面の明暗を変えると、描いた後の図の色も変わる', async ({ page, workspace }) => {
+  const file = workspace.write('a.md', flowchart('A[図]'))
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto((await workspace.open(file)).url)
+  const box = page.locator('.diagram rect')
+  const label = page.locator('.diagram text')
+  await expect(box).toHaveCSS('fill', 'rgb(240, 241, 254)')
+  await expect(label).toHaveCSS('fill', 'rgb(31, 34, 64)')
+
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(box).toHaveCSS('fill', 'rgb(35, 37, 74)')
+  await expect(label).toHaveCSS('fill', 'rgb(232, 233, 247)')
+
+  await page.evaluate(() => (document.documentElement.style.colorScheme = 'light'))
+  await expect(box).toHaveCSS('fill', 'rgb(240, 241, 254)')
+})
+
+test('図を描く前に移った位置を、描いた後も保つ', async ({ page, workspace }) => {
+  const text = (count: number) => '段落\n\n'.repeat(count)
+  const file = workspace.write('a.md', `# 文書A\n\n${tall}\n\n${tall}\n\n## 節\n\n[次へ](b.md)\n\n${text(3)}${tall}\n`)
+  workspace.write('b.md', '# 文書B\n')
+  // 図を描き始める前に、本文だけを見せる。
+  await page.route(/\/assets\/mermaid-/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await route.continue()
+  })
+  const session = await workspace.open(file)
+  const heading = page.getByRole('heading', { name: '節' })
+  const top = () => heading.evaluate((element) => Math.round(element.getBoundingClientRect().top))
+
+  await page.goto(`${session.url}#節`)
+  await expect(page.locator('[aria-busy]')).toHaveCount(3)
+  await drawn(page)
+  await expect.poll(top).toBe(16)
+
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        addEventListener('scrollend', resolve, { once: true })
+        scrollBy(0, -200)
+      }),
+  )
+  await page.getByRole('link', { name: '次へ' }).click()
+  await expect(page.getByRole('heading', { name: '文書B' })).toBeVisible()
+  await page.goBack()
+  await expect(page.locator('[aria-busy]')).toHaveCount(3)
+  await drawn(page)
+  await expect.poll(top).toBe(216)
+})
+
+test('図の中のリンクは、本文のリンクと同じように開く', async ({ page, workspace }) => {
+  workspace.copySamples()
+  await page.goto((await workspace.open('mermaid.md')).url)
+
+  await page.getByRole('link', { name: '構文エラーの節' }).click()
+  await expect(page.getByRole('heading', { name: '構文エラー' })).toBeInViewport()
+
+  await page.getByText('スクリプトのリンク').click()
+  await expect(page).toHaveTitle('mermaid.md')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('link', { name: 'GitHub記法の見本' }).click()
+  await expect(page.getByRole('heading', { name: 'GitHub記法' })).toBeVisible()
+})
