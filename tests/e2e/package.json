@@ -1,0 +1,15 @@
+{
+  "name": "tmv-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "tsc && playwright test",
+    "test:all-os": "tsc && playwright test --grep @all-os"
+  },
+  "devDependencies": {
+    "@lydell/node-pty": "1.1.0",
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}
