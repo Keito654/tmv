@@ -105,23 +105,35 @@ async function keepLightImages(copy: HTMLElement) {
 /** 図とローカルの画像を、PNGにして埋め込む。SVGやWebPは、貼り付け先によって表示されない。 */
 async function embedImages(copy: HTMLElement) {
   await Promise.all([
-    ...Array.from(copy.querySelectorAll('img'), embedImage),
-    ...Array.from(copy.querySelectorAll<SVGSVGElement>('.diagram > svg'), embedDrawing),
+    ...Array.from(copy.querySelectorAll('img'), (image) => embedImage(image).catch(() => markMissing(image, image.alt || '画像'))),
+    ...Array.from(copy.querySelectorAll<SVGSVGElement>('.diagram > svg'), (drawing) =>
+      embedDrawing(drawing).catch(() => markMissing(drawing, '図')),
+    ),
   ])
+}
+
+/** 画像にできないものがあっても、残りをコピーし、欠けた所が分かるようにする。 */
+function markMissing(element: Element, name: string) {
+  element.replaceWith(`［${name}をコピーできませんでした］`)
 }
 
 async function embedImage(image: HTMLImageElement) {
   if (image.src && !image.src.startsWith(`${location.origin}/`)) return
   try {
     await image.decode()
-    const { currentSrc, width, height } = image
-    image.src = await toPng(currentSrc, width, height)
-    image.width = width
-    image.height = height
   } catch {
     // 画面でも、読み込めない画像の代わりに、この文字が見えている。
     image.replaceWith(image.alt)
+    return
   }
+  const { currentSrc, width, height } = image
+  if (width === 0 || height === 0) {
+    image.remove()
+    return
+  }
+  image.src = await toPng(currentSrc, width, height)
+  image.width = width
+  image.height = height
 }
 
 /** 図を、写しの配色とフォントのまま、単独で描けるSVGにしてからPNGにする。 */
@@ -142,14 +154,27 @@ async function embedDrawing(drawing: SVGSVGElement) {
 }
 
 async function toPng(url: string, width: number, height: number): Promise<string> {
+  const image = await loadImage(url)
+  // 大きさの上限はブラウザーによって違い、超えたときは、例外になるか、読めないURLになる。
+  for (const scale of [2, 1, 0.5]) {
+    const canvas = document.createElement('canvas')
+    canvas.width = width * scale
+    canvas.height = height * scale
+    try {
+      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
+      const png = canvas.toDataURL('image/png')
+      await loadImage(png)
+      return png
+    } catch {}
+  }
+  throw new Error('画像にできません')
+}
+
+async function loadImage(url: string): Promise<HTMLImageElement> {
   const image = new Image()
   image.src = url
   await image.decode()
-  const canvas = document.createElement('canvas')
-  canvas.width = width * 2
-  canvas.height = height * 2
-  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
-  return canvas.toDataURL('image/png')
+  return image
 }
 
 const inheritedStyles = ['border-collapse', 'color', 'font-family', 'font-size', 'font-style', 'font-weight', 'list-style-type']

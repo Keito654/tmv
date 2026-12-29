@@ -136,6 +136,26 @@ test.describe('書式付き', () => {
     for (const name of ['ロゴ', '後の画像']) await expect(pasted.getByAltText(name)).toHaveJSProperty('width', 40)
   })
 
+  test('大きすぎて画像にできない図があっても、残りをコピーし、欠けた所が分かる', async ({ page, workspace }) => {
+    const figure = (lines: number) => `\`\`\`mermaid\nflowchart TD\nA["${'行<br>'.repeat(lines)}"]\n\`\`\``
+    workspace.write('a.md', ['前の文', figure(3000), '間の文', figure(9000), '後の文'].join('\n\n'))
+    await page.goto((await workspace.open('a.md')).url)
+    await expect(page.locator('.diagram svg')).toHaveCount(2)
+
+    await copy(page, '書式付き')
+    const pasted = await paste(page)
+
+    for (const text of ['前の文', '間の文', '後の文']) await expect(pasted.getByText(text)).toBeVisible()
+    await expect(pasted.getByText('図をコピーできませんでした')).toHaveCount(1)
+    const figures = await pasted.getByAltText('図').evaluateAll((images) =>
+      images.map((image) => [(image as HTMLImageElement).height, (image as HTMLImageElement).naturalHeight]),
+    )
+    expect(figures).toHaveLength(1)
+    // 画面と同じ大きさで、文字が読める細かさのまま残る。
+    expect(figures[0]![0]).toBeGreaterThan(40_000)
+    expect(figures[0]![1]).toBeGreaterThanOrEqual(figures[0]![0]!)
+  })
+
   test('画像と図を埋め込み、ローカルのファイルのURLを残さない', async ({ page, workspace }) => {
     workspace.copySamples()
     workspace.write('明.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>')
