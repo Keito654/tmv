@@ -6,9 +6,18 @@ interface Props {
   width: Settings['width']
   onChange(changed: Partial<Settings>): void
   onReload(): void
+  /** 文書を表示していなければ `null`。 */
+  onCopy: ((format: CopyFormat) => void) | null
 }
 
-export function Toolbar({ theme, width, onChange, onReload }: Props) {
+export type CopyFormat = 'markdown' | 'text'
+
+export const copyFormats: Record<CopyFormat, string> = {
+  markdown: 'Markdown',
+  text: 'テキスト',
+}
+
+export function Toolbar({ theme, width, onChange, onReload, onCopy }: Props) {
   return (
     <header class="toolbar">
       {theme === 'light' ? (
@@ -22,6 +31,14 @@ export function Toolbar({ theme, width, onChange, onReload }: Props) {
         <IconButton icon="narrow" title="本文を狭くする" onClick={() => onChange({ width: 'narrow' })} />
       )}
       <IconButton icon="reload" title="ファイルを読み直す" onClick={onReload} />
+      <button type="button" class="icon-button icon-copy" title="コピー" popovertarget="copy-menu" disabled={!onCopy} />
+      <div id="copy-menu" class="menu" popover="auto" role="group" aria-label="コピーする形式">
+        {(Object.keys(copyFormats) as CopyFormat[]).map((format) => (
+          <button key={format} type="button" popovertarget="copy-menu" onClick={() => onCopy!(format)}>
+            {copyFormats[format]}
+          </button>
+        ))}
+      </div>
     </header>
   )
 }

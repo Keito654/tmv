@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { copyMarkdown, copyText } from './clipboard'
 import { Notice, type Result } from './Notice'
 import { matchPictures } from './pictures'
 import { keepPosition } from './position'
 import { referencesFrom } from './references'
 import type { SessionPage } from './sessionPage'
-import { Toolbar } from './Toolbar'
+import { type CopyFormat, copyFormats, Toolbar } from './Toolbar'
 import { useSettings } from './useSettings'
 import { type ViewerProps, viewerFor, type Zoomable } from './viewers'
 import { Zoom } from './Zoom'
@@ -24,6 +25,7 @@ async function fetchSource(url: string): Promise<string> {
 export function App({ page }: { page: SessionPage }) {
   const [opened, setOpened] = useState<OpenedDocument | null>(null)
   const [loadResult, setLoadResult] = useState<Result | null>(null)
+  const [copyResult, setCopyResult] = useState<Result | null>(null)
   const [zoomed, setZoomed] = useState<Zoomable | null>(null)
   const { settings, shownTheme, changeSettings } = useSettings()
   const main = useRef<HTMLElement>(null)
@@ -38,6 +40,20 @@ export function App({ page }: { page: SessionPage }) {
       setLoadResult(count > 1 ? { text: '読み直しました', failed: false } : null)
     } catch (error) {
       if (count === loadCount.current) setLoadResult({ text: (error as Error).message, failed: true })
+    }
+  }
+
+  async function copy(format: CopyFormat) {
+    const content = main.current!.firstElementChild!
+    const formats = {
+      markdown: () => copyMarkdown(opened!.source),
+      text: () => copyText(content),
+    }
+    try {
+      await formats[format]()
+      setCopyResult({ text: `${copyFormats[format]}をコピーしました`, failed: false })
+    } catch (error) {
+      setCopyResult({ text: `コピーできませんでした: ${(error as Error).message}`, failed: true })
     }
   }
 
@@ -58,9 +74,10 @@ export function App({ page }: { page: SessionPage }) {
       <main ref={main}>
         {opened ? <View {...opened} zoom={setZoomed} /> : loadResult && <p role="alert">{loadResult.text}</p>}
       </main>
-      <Toolbar theme={shownTheme} width={settings.width} onChange={changeSettings} onReload={load} />
+      <Toolbar theme={shownTheme} width={settings.width} onChange={changeSettings} onReload={load} onCopy={opened && copy} />
       <div class="notices">
         <Notice result={opened && loadResult} onClose={() => setLoadResult(null)} />
+        <Notice result={copyResult} onClose={() => setCopyResult(null)} />
       </div>
       {zoomed && <Zoom target={zoomed} onClose={() => setZoomed(null)} />}
     </>

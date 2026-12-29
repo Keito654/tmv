@@ -94,6 +94,11 @@ main [role='alert'] {
     outline-offset: 1px;
   }
 
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
   &::before {
     width: 1rem;
     height: 1rem;
@@ -137,4 +142,8 @@ main [role='alert'] {
 
 .icon-reload {
   --icon: url('@primer/octicons/build/svg/sync-16.svg');
+}
+
+.icon-copy {
+  --icon: url('@primer/octicons/build/svg/copy-16.svg');
 }

@@ -1,0 +1,6 @@
+.clipboard-stage {
+  position: fixed;
+  top: 0;
+  right: 200vw;
+  width: 39rem;
+}
