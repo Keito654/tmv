@@ -21,10 +21,10 @@ internal sealed class SessionServer : IAsyncDisposable
 
     private readonly WebApplication app;
     private readonly SessionLifetime lifetime;
-    private readonly string token = RandomNumberGenerator.GetHexString(32, lowercase: true);
+    private readonly string token = NewSecret();
     private readonly byte[] page;
     private readonly string documentPath;
-    private string? launchCode = RandomNumberGenerator.GetHexString(32, lowercase: true);
+    private string? launchCode = NewSecret();
 
     private SessionServer(string documentPath, int port, TimeProvider time)
     {
@@ -39,7 +39,6 @@ internal sealed class SessionServer : IAsyncDisposable
             kestrel.Listen(IPAddress.Loopback, port);
         });
         app = builder.Build();
-        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.Zero });
         app.Run(HandleAsync);
         // SIGTERMなどでOSから終了を求められたとき。
         app.Lifetime.ApplicationStopping.Register(lifetime.End);
@@ -81,6 +80,24 @@ internal sealed class SessionServer : IAsyncDisposable
     {
         await app.DisposeAsync();
         lifetime.Dispose();
+    }
+
+    /// <summary>推測できない128ビットの文字列。</summary>
+    private static string NewSecret()
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        if (OperatingSystem.IsWindows())
+        {
+            RandomNumberGenerator.Fill(bytes);
+        }
+        else
+        {
+            // Linuxの RandomNumberGenerator はOpenSSLを読み込む。乱数の源は同じ。
+            using var random = File.OpenRead("/dev/urandom");
+            random.ReadExactly(bytes);
+        }
+
+        return Convert.ToHexStringLower(bytes);
     }
 
     private static byte[] LoadPage(string token)
@@ -214,7 +231,7 @@ internal sealed class SessionServer : IAsyncDisposable
 
     private async Task TrackPresenceAsync(HttpContext context)
     {
-        if (!context.WebSockets.IsWebSocketRequest || PageId(context) is not { } id)
+        if (WebSocketHandshake.RequestKey(context) is not { } key || PageId(context) is not { } id)
         {
             await WriteMessageAsync(context, StatusCodes.Status400BadRequest, "WebSocketで接続してください。");
             return;
@@ -224,7 +241,7 @@ internal sealed class SessionServer : IAsyncDisposable
         lifetime.Connect(id);
         try
         {
-            using var socket = await context.WebSockets.AcceptWebSocketAsync();
+            using var socket = await WebSocketHandshake.AcceptAsync(context, key);
             await WaitForCloseAsync(socket, app.Lifetime.ApplicationStopping);
             // 相手が閉じ終えた時点で切断を処理済みにするため、返事より先に数え直す。
             lifetime.Disconnect(id);
