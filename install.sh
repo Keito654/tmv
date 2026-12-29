@@ -80,6 +80,9 @@ main() {
   [ ! -d "$folder/tmv" ] ||
     fail "$folder/tmv がフォルダーなので、導入できません。移動するか、名前を変えてから、もう一度実行してください。"
 
+  command -v sha256sum >/dev/null || command -v shasum >/dev/null ||
+    fail 'チェックサムの検証には、sha256sum か shasum が必要です。どちらかを使えるようにしてから、もう一度実行してください。'
+
   # 最後の置き換えを名前の変更だけで済ませるために、導入先と同じ場所で作業する。
   mkdir -p "$folder" || fail "$folder を作れませんでした。"
   work=$(mktemp -d "$folder/.tmv-install.XXXXXX") || fail "$folder に書き込めませんでした。"

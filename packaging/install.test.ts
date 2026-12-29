@@ -342,6 +342,25 @@ describe('install.sh', { skip: isWindows }, () => {
     })
   }
 
+  test('チェックサムを計算するコマンドがなければ、そう伝えて何もしない', async () => {
+    release = fakeRelease('1.0.0')
+    const commands = path.join(sandbox, 'commands')
+    mkdirSync(commands)
+    for (const folder of environment().PATH!.split(':')) {
+      for (const name of readdirSync(folder)) {
+        const link = path.join(commands, name)
+        if (!/^sha256sum$|^shasum/.test(name) && !existsSync(link)) symlinkSync(path.join(folder, name), link)
+      }
+    }
+
+    const result = await install({ PATH: commands })
+
+    assert.notEqual(result.code, 0)
+    assertIncludes(result.stderr, 'sha256sum か shasum が必要です。')
+    assert.ok(!result.stderr.includes('チェックサムが一致しません'), result.stderr)
+    assert.ok(!existsSync(installFolder()))
+  })
+
   describe('環境の判定', () => {
     /** `uname` などの答えを差し替えて導入する。 */
     async function installOn(system: string, machine: string, others: Record<string, string[]> = {}): Promise<Result> {
