@@ -71,10 +71,13 @@ function stageCopy(copy: HTMLElement): HTMLElement {
 /** リストの記号と番号は、画面には見えるが、`innerText` に含まれない。 */
 function writeListMarkers(copy: HTMLElement) {
   for (const list of copy.querySelectorAll('ul, ol')) {
+    const items = list.querySelectorAll<HTMLLIElement>(':scope > li')
     let number = list instanceof HTMLOListElement ? list.start : null
+    const reversed = list.hasAttribute('reversed')
+    if (number !== null && reversed && !list.hasAttribute('start')) number = items.length
     let indent = ''
     for (let outer = list.closest('li'); outer; outer = outer.parentElement!.closest('li')) indent += '  '
-    for (const item of list.querySelectorAll<HTMLLIElement>(':scope > li')) {
+    for (const item of items) {
       if (item.hasAttribute('value')) number = item.value
       const hidden = getComputedStyle(item).listStyleType === 'none'
       const marker = document.createElement('span')
@@ -82,7 +85,7 @@ function writeListMarkers(copy: HTMLElement) {
       marker.textContent = indent + (hidden ? '' : number === null ? '• ' : `${number}. `)
       const first = item.firstElementChild
       ;(first?.localName === 'p' ? first : item).prepend(marker)
-      if (number !== null) number++
+      if (number !== null) number += reversed ? -1 : 1
     }
   }
 }
