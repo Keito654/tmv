@@ -65,7 +65,7 @@ main {
   }
 }
 
-[role='alert'] {
+main [role='alert'] {
   margin: 0;
   padding: 1rem;
   border: 1px solid var(--danger-emphasis);
@@ -133,4 +133,8 @@ main {
 
 :is(.icon-wide, .icon-narrow)::before {
   rotate: 90deg;
+}
+
+.icon-reload {
+  --icon: url('@primer/octicons/build/svg/sync-16.svg');
 }

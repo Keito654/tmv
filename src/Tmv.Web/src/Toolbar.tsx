@@ -5,9 +5,10 @@ interface Props {
   theme: Theme
   width: Settings['width']
   onChange(changed: Partial<Settings>): void
+  onReload(): void
 }
 
-export function Toolbar({ theme, width, onChange }: Props) {
+export function Toolbar({ theme, width, onChange, onReload }: Props) {
   return (
     <header class="toolbar">
       {theme === 'light' ? (
@@ -20,6 +21,7 @@ export function Toolbar({ theme, width, onChange }: Props) {
       ) : (
         <IconButton icon="narrow" title="本文を狭くする" onClick={() => onChange({ width: 'narrow' })} />
       )}
+      <IconButton icon="reload" title="ファイルを読み直す" onClick={onReload} />
     </header>
   )
 }

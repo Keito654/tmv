@@ -7,7 +7,7 @@
 }
 
 @media print {
-  .toolbar {
+  :is(.toolbar, .notices) {
     display: none;
   }
 }

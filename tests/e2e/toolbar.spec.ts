@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { rmSync } from 'node:fs'
 import { expect, test } from './test.ts'
 
 const light = 'rgb(255, 255, 255)'
@@ -128,4 +129,65 @@ test.describe('本文の幅', () => {
       expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(width)
     })
   }
+})
+
+test.describe('読み直し', () => {
+  const reload = (page: Page) => page.getByRole('button', { name: 'ファイルを読み直す' }).click()
+  const paragraphs = (name: string) => Array.from({ length: 40 }, (_, i) => `${name}の段落 ${i}\n`).join('\n')
+  const square = (size: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"/>`
+
+  test('編集した文書と画像を表示し、上に段落が増えても、読んでいた所を保つ', { tag: '@all-os' }, async ({ page, workspace }) => {
+    workspace.write('図.svg', square(30))
+    workspace.write('a.md', `# 文書A\n\n![図](図.svg)\n\n${paragraphs('前')}\n## 読んでいる節\n\n${paragraphs('後')}`)
+    await page.goto((await workspace.open('a.md')).url)
+    await expect(page.getByAltText('図')).toHaveJSProperty('naturalWidth', 30)
+    const heading = page.getByRole('heading', { name: '読んでいる節' })
+    const top = () => heading.evaluate((element) => Math.round(element.getBoundingClientRect().top))
+    await heading.evaluate(
+      (element) =>
+        new Promise((resolve) => {
+          addEventListener('scrollend', resolve, { once: true })
+          element.scrollIntoView()
+        }),
+    )
+    const before = await top()
+
+    workspace.write('図.svg', square(300))
+    workspace.write('a.md', `# 文書A\n\n${paragraphs('増えた')}\n![図](図.svg)\n\n${paragraphs('前')}\n## 読んでいる節\n\n書き足した文\n\n${paragraphs('後')}`)
+    await reload(page)
+
+    await expect(page.getByText('書き足した文')).toBeInViewport()
+    await expect(page.getByText('読み直しました')).toBeVisible()
+    await expect(page.getByAltText('図')).toHaveJSProperty('naturalWidth', 300)
+    await expect.poll(top).toBe(before)
+  })
+
+  test('ファイルがなくなっていれば、表示を残したままエラーを見せ、次に成功すれば消す', async ({ page, workspace }) => {
+    const file = workspace.write('a.md', '# 文書A\n')
+    await page.goto((await workspace.open('a.md')).url)
+    await expect(page.getByRole('heading', { name: '文書A' })).toBeVisible()
+
+    rmSync(file)
+    await reload(page)
+    await expect(page.getByRole('alert')).toContainText('ファイルが見つかりません')
+    await expect(page.getByRole('heading', { name: '文書A' })).toBeVisible()
+
+    workspace.write('a.md', '# 書き直した文書\n')
+    await reload(page)
+    await expect(page.getByRole('heading', { name: '書き直した文書' })).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('最初に開けなかったページでも、ファイルができれば表示する', async ({ page, workspace }) => {
+    workspace.write('a.md', '[ない文書](b.md)\n')
+    await page.goto((await workspace.open('a.md')).url)
+    await page.getByRole('link', { name: 'ない文書' }).click()
+    await expect(page.getByRole('alert')).toContainText('ファイルが見つかりません')
+
+    workspace.write('b.md', '# 文書B\n')
+    await reload(page)
+
+    await expect(page.getByRole('heading', { name: '文書B' })).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
 })

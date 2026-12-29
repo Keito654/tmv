@@ -36,7 +36,8 @@ export function keepPosition(content: Element): void {
   }
 
   function releaseIfScrolled() {
-    if (scrollY === heldAt) return
+    // WebKitでは、`scrollBy` の直後に読んだ値と、後から `scroll` が届いたときの値が、2pxほど違うことがある。
+    if (Math.abs(scrollY - heldAt) < 3) return
     position = undefined
     style.overflowAnchor = ''
   }
@@ -63,6 +64,12 @@ export function keepPosition(content: Element): void {
   new ResizeObserver(() => {
     if (position) hold(position)
   }).observe(content)
+  new MutationObserver((records) => {
+    const elements = (nodes: 'removedNodes' | 'addedNodes') =>
+      records.flatMap((record) => [...record[nodes]]).filter((node) => node instanceof Element)
+    if (position) position = follow(position, elements('removedNodes'), elements('addedNodes'))
+    settle()
+  }).observe(content, { childList: true })
   addEventListener('popstate', () => {
     // 同じ `#見出し` へのリンクをもう一度押したときは、履歴を移らないので前の位置が残っている。
     if (location.hash === fragment) history.replaceState(null, '')
@@ -96,6 +103,23 @@ function restore(content: Element, { path, top }: Position) {
     element = child
   }
   scrollBy(0, element.getBoundingClientRect().top - top)
+}
+
+/** 文書を読み直して本文の要素が入れ替わった後も、上に増えた段落の数によらず、同じ文章の要素を指す。 */
+function follow(position: Position, before: Element[], after: Element[]): Position {
+  const [current, ...inner] = position.path
+  if (current === undefined) return position
+  const [oldTexts, newTexts] = [before, after].map((elements) => elements.map((element) => element.textContent))
+  // 読んでいた要素そのものが書き換えられていれば、その上で最も近い、変わっていない要素から数える。
+  for (let index = current; index >= 0; index--) {
+    const text = oldTexts![index]
+    if (!text) continue
+    for (let distance = 0; distance <= Math.max(index, newTexts!.length); distance++) {
+      const found = [index - distance, index + distance].find((candidate) => newTexts![candidate] === text)
+      if (found !== undefined) return { ...position, path: [current + found - index, ...inner] }
+    }
+  }
+  return position
 }
 
 function reveal(content: Element, fragment: string): Position | undefined {
