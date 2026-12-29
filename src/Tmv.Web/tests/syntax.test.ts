@@ -87,3 +87,47 @@ describe('脚注', () => {
     expect(show('本文[^ない]と^[ここに書く注]').textContent.trim()).toBe('本文[^ない]と^[ここに書く注]')
   })
 })
+
+describe('GitHub Alerts', () => {
+  test.each([
+    ['NOTE', 'Note'],
+    ['TIP', 'Tip'],
+    ['IMPORTANT', 'Important'],
+    ['WARNING', 'Warning'],
+    ['CAUTION', 'Caution'],
+  ])('%s', (name, title) => {
+    const article = show(`> [!${name}]\n> 本文 **強調**\n>\n> - 項目`)
+
+    const alert = article.querySelector(`.markdown-alert-${name.toLowerCase()}`)!
+    expect(Array.from(alert.children, (child) => child.textContent.trim())).toEqual([title, '本文 強調', '項目'])
+    expect(article.querySelector('blockquote')).toBeNull()
+  })
+
+  // 期待する結果は、GitHubの /markdown APIで確かめた。
+  test.each([
+    ['小文字と行末の空白', '> [!note]  \n> 本文', '本文'],
+    ['行末のバックスラッシュ', '> [!NOTE]\\\n> 本文', '本文'],
+    ['空行の後の本文', '> [!NOTE]\n>\n> 本文', '本文'],
+    ['印の直後の強調', '> [!NOTE]\n> **本文**', '本文'],
+    ['リストだけ', '> [!NOTE]\n> - 本文', '本文'],
+    ['生HTMLの引用', '<blockquote>\n\n[!NOTE]\n本文\n\n</blockquote>', '本文'],
+  ])('変換する: %s', (_, source, body) => {
+    const alert = show(source).querySelector('.markdown-alert-note')!
+    expect(Array.from(alert.children, (child) => child.textContent.trim())).toEqual(['Note', body])
+  })
+
+  test.each([
+    ['ない種類', '> [!TODO]\n> 本文'],
+    ['組み込みのプロパティと同じ名前', '> [!constructor]\n> 本文'],
+    ['印と同じ行の本文', '> [!NOTE] 本文'],
+    ['印だけ', '> [!NOTE]'],
+    ['途中の印', '> 本文\n> [!NOTE]\n> 続き'],
+    ['強調した印', '> **[!NOTE]**\n> 本文'],
+    ['リストの中', '- a\n\n  > [!NOTE]\n  > 本文'],
+    ['折りたたみの中', '<details>\n\n> [!NOTE]\n> 本文\n\n</details>'],
+  ])('変換しない: %s', (_, source) => {
+    const article = show(source)
+    expect(article.querySelector('.markdown-alert')).toBeNull()
+    expect(article.querySelector('blockquote')?.textContent).toContain('[!')
+  })
+})
