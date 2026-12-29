@@ -73,9 +73,16 @@ show_path_help() {
       ;;
     *) profile=.profile ;;
   esac
+  target=\~/$profile
+  # ZDOTDIR を設定したzshは、~/.zshrc を読まない。
+  # zsh 5.9 は、環境変数から受け取った $ZDOTDIR の日本語を壊すので、変数のままでは案内しない。
+  if [ "$profile" = .zshrc ] && [ "${ZDOTDIR:-$HOME}" != "$HOME" ]; then
+    target="'$(printf %s "$ZDOTDIR/$profile" | sed "s/'/'\\\\''/g")'"
+  fi
   case ${login_shell##*/} in
     fish) command='fish_add_path ~/.local/bin' ;;
-    *) command="echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/$profile" ;;
+    # 設定ファイルの最後の行が改行で終わっていないと、その行の続きに書き込んでしまうので、改行から始める。
+    *) command="printf '\\nexport PATH=\"\$HOME/.local/bin:\$PATH\"\\n' >> $target" ;;
   esac
   printf '\n%s がPATHに含まれていません。\n' "$folder"
   printf '次のコマンドを実行してからターミナルを開き直すと、tmv で起動できます。\n\n  %s\n' "$command"
