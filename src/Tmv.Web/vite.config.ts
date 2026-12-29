@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { defineConfig, type Plugin } from 'vite'
@@ -24,22 +25,19 @@ const gzipAssets: Plugin = {
 // CSSの url() と @import で取り込んだファイルはモジュールとして現れないので、dependencies のパッケージを必ず加える。
 const listBundledFiles: Plugin = {
   name: 'tmv:list-bundled-files',
-  enforce: 'post',
-  generateBundle() {
+  // 画面の資産ではない。圧縮や埋め込みの対象にならないように、資産をすべて書き出した後に、別のファイルとして書く。
+  writeBundle({ dir }) {
     const modules = [...this.getModuleIds()].filter((id) => !id.startsWith('\0')).map((id) => id.replace(/\?.*$/, ''))
     const declared = Object.keys(manifest.dependencies).map((name) =>
       path.join(import.meta.dirname, 'node_modules', name, 'package.json'),
     )
-    this.emitFile({
-      type: 'asset',
-      fileName: '.vite/bundled-files.txt',
-      source: [...modules, ...declared].join('\n'),
-    })
+    const list = path.join(dir!, '.vite/bundled-files.txt')
+    mkdirSync(path.dirname(list), { recursive: true })
+    writeFileSync(list, [...modules, ...declared].join('\n'))
   },
 }
 
 export default defineConfig({
-  // 一覧を圧縮しないように、gzipAssets の後に置く。
   plugins: [gzipAssets, listBundledFiles],
   build: {
     target: 'es2024',
