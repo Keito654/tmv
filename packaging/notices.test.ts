@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
+import { gunzipSync } from 'node:zlib'
 import { createTemporaryFolder, run, tmvPath } from '../tests/e2e/processes.ts'
 
 let folder: string
@@ -89,11 +90,26 @@ test('パッケージが分からないファイルや、パッケージのな�
   assert.match((await generate([known], [])).stderr, /一覧にパッケージのファイルがありません/)
 })
 
+const readBuiltNotices = () => readFileSync(path.join(path.dirname(tmvPath), 'THIRD-PARTY-NOTICES.txt'), 'utf8')
+
 test('ビルドした表記に、画面の依存と.NETのランタイムがすべて載っている', () => {
-  const text = readFileSync(path.join(path.dirname(tmvPath), 'THIRD-PARTY-NOTICES.txt'), 'utf8')
+  const text = readBuiltNotices()
   const web = JSON.parse(readFileSync(path.join(import.meta.dirname, '../src/Tmv.Web/package.json'), 'utf8'))
 
   for (const [name, version] of Object.entries(web.dependencies)) assert.ok(text.includes(`\n${name} ${version} (`), name)
   assert.match(text, /\nMicrosoft\.NETCore\.App\.Runtime\.NativeAOT\.\S+ 11\./)
   assert.match(text, /\nMicrosoft\.AspNetCore\.App\.Runtime\.\S+ 11\./)
+})
+
+test('ビルドした表記に、ビルドツールが画面に加えた補助コードの分も載っている', () => {
+  const text = readBuiltNotices()
+  const dist = path.join(import.meta.dirname, '../src/Tmv.Web/dist')
+  const scripts = readdirSync(dist)
+    .filter((name) => name.endsWith('.js.gz'))
+    .map((name) => gunzipSync(readFileSync(path.join(dist, name))).toString())
+
+  assert.match(text, /^rolldown \d+\.\d+\.\d+ \(MIT\)$/m)
+  // Viteの補助コードは、遅れて読み込む部分がある画面にだけ入る。
+  const usesVite = scripts.some((script) => script.includes('vite:preloadError'))
+  assert.equal(/^vite \d+\.\d+\.\d+ \(MIT\)$/m.test(text), usesVite)
 })
