@@ -47,7 +47,7 @@ function pairColors(light: Element, dark: Element) {
   // 色を継承する要素が、組にする前の色を親から読めるように、子から先に書き換える。
   for (let index = elements.length - 1; index >= 0; index--) {
     const pair = [elements[index]!, counterparts[index]!] as const
-    for (const name of ['fill', 'stroke', 'stop-color', 'filter']) {
+    for (const name of ['fill', 'stroke', 'stop-color', 'color', 'filter']) {
       if (!pair.some((element) => element.hasAttribute(name))) continue
       const [lightValue, darkValue] = pair.map((element) => element.closest(`[${name}]`)?.getAttribute(name))
       if (!lightValue || !darkValue || lightValue === darkValue) continue

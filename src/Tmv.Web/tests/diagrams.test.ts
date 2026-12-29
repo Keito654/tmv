@@ -162,6 +162,16 @@ describe('配色', () => {
     expect(color(frame)).toBe('rgba(0, 0, 0, 0)')
   })
 
+  test('文字の色を使うアイコンも、画面の明暗に付いてくる', async () => {
+    const article = await showDrawn(mermaid('treeView\n文書/ icon(folder)\n  a.ts'))
+    const icon = article.querySelector('path')!
+
+    scheme('light')
+    expect(color(icon)).toBe('rgb(84, 110, 122)')
+    scheme('dark')
+    expect(color(icon)).toBe('rgb(144, 164, 174)')
+  })
+
   // 無効な色は、黒で塗られる。
   test.each([
     ['none', 'agentflow TB\nflow a["枠"]\nb["図"]@{ shape: task }\nend'],
