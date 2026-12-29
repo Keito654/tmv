@@ -111,21 +111,16 @@ async function embedImages(copy: HTMLElement) {
 }
 
 async function embedImage(image: HTMLImageElement) {
-  const outer = image.closest('picture') ?? image
-  if (image.src && !image.src.startsWith(`${location.origin}/`)) {
-    outer.replaceWith(image)
-    return
-  }
+  if (image.src && !image.src.startsWith(`${location.origin}/`)) return
   try {
     await image.decode()
     const { currentSrc, width, height } = image
     image.src = await toPng(currentSrc, width, height)
     image.width = width
     image.height = height
-    outer.replaceWith(image)
   } catch {
     // 画面でも、読み込めない画像の代わりに、この文字が見えている。
-    outer.replaceWith(image.alt)
+    image.replaceWith(image.alt)
   }
 }
 
@@ -195,6 +190,7 @@ const portableAttributes =
 
 /** 画面のための属性を除き、貼り付け先が知らない要素を `<div>` にする。 */
 function portableHtml(copy: HTMLElement): string {
+  for (const picture of copy.querySelectorAll('picture')) picture.replaceWith(...picture.childNodes)
   for (const element of copy.querySelectorAll('details, summary, section, figure, figcaption')) {
     const block = document.createElement('div')
     block.setAttribute('style', element.getAttribute('style') ?? '')

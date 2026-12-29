@@ -116,6 +116,26 @@ test.describe('書式付き', () => {
     await expect(pasted.getByAltText('外部')).toHaveAttribute('src', `${external}/light.png`)
   })
 
+  test('`<picture>` の中の文字と要素も残す', async ({ page, workspace }) => {
+    workspace.write('明.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>')
+    const source = [
+      '- どの <picture> 要素にも <img src="ない.png" alt="代わり"> が **必要**\n- 次の項目',
+      '<picture>\n<source media="(prefers-color-scheme: dark)" srcset="明.svg">\n<img src="明.svg" alt="ロゴ">',
+      '閉じ忘れた後の段落 <img src="明.svg" alt="後の画像">\n\n## 後の見出し',
+    ]
+    workspace.write('a.md', source.join('\n\n'))
+    await page.goto((await workspace.open('a.md')).url)
+
+    await copy(page, '書式付き')
+    const pasted = await paste(page)
+
+    await expect(pasted.getByRole('listitem')).toHaveText([/^どの\s+要素にも\s+代わり\s+が 必要$/, '次の項目'])
+    await expect(pasted.getByText('必要')).toHaveCSS('font-weight', '600')
+    await expect(pasted.getByText('閉じ忘れた後の段落')).toBeVisible()
+    await expect(pasted.getByRole('heading')).toHaveText('後の見出し')
+    for (const name of ['ロゴ', '後の画像']) await expect(pasted.getByAltText(name)).toHaveJSProperty('width', 40)
+  })
+
   test('画像と図を埋め込み、ローカルのファイルのURLを残さない', async ({ page, workspace }) => {
     workspace.copySamples()
     workspace.write('明.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>')
