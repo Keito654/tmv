@@ -4,12 +4,15 @@ import type { Theme } from './settings'
 export function matchPictures(root: ParentNode, theme: Theme | null): void {
   for (const source of root.querySelectorAll<HTMLSourceElement>('source[media]')) {
     const original = (source.dataset.media ??= source.media)
-    source.media = theme
-      ? original.replace(/\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)/gi, (_, scheme: string) =>
-          scheme.toLowerCase() === theme ? '(width >= 0)' : '(width < 0)',
-        )
-      : original
+    source.media = theme ? fixScheme(original, theme) : original
   }
+}
+
+/** メディアクエリーの `prefers-color-scheme` を、`theme` のときの結果に置き換える。SVGの中にも書けるように、`<` は使わない。 */
+export function fixScheme(text: string, theme: Theme): string {
+  return text.replace(/\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)/gi, (_, scheme: string) =>
+    scheme.toLowerCase() === theme ? '(width >= 0)' : '(0 > width)',
+  )
 }
 
 /** `srcset` の候補のURLを置き換える。`null` にした候補は取り除く。 */

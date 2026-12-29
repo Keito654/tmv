@@ -127,6 +127,24 @@ test.describe('書式付き', () => {
     await expect(pasted.getByAltText('外部')).toHaveAttribute('src', `${external}/light.png`)
   })
 
+  test('テーマで色が変わるSVGも、明るい画面の色でコピーする', async ({ page, workspace }) => {
+    const style = 'rect { fill: #010203 } @media (prefers-color-scheme: dark) { rect { fill: #ffffff } }'
+    workspace.write('ロゴ.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><style>${style}</style><rect width="40" height="40"/></svg>`)
+    workspace.write('a.md', '# 見出し\n\n![ロゴ](ロゴ.svg)\n')
+    await page.goto((await workspace.open('a.md')).url)
+
+    await copy(page, '書式付き')
+    const pasted = await paste(page)
+
+    const color = await pasted.getByAltText('ロゴ').evaluate(async (image: HTMLImageElement) => {
+      await image.decode()
+      const context = document.createElement('canvas').getContext('2d')!
+      context.drawImage(image, 0, 0)
+      return [...context.getImageData(10, 10, 1, 1).data]
+    })
+    expect(color).toEqual([1, 2, 3, 255])
+  })
+
   test('`<picture>` の中の文字と要素も残す', async ({ page, workspace }) => {
     workspace.write('明.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>')
     const source = [

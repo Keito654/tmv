@@ -1,5 +1,5 @@
 import './clipboard.css'
-import { lightImage } from './pictures'
+import { fixScheme, lightImage } from './pictures'
 
 export async function copyMarkdown(source: string): Promise<void> {
   await navigator.clipboard.writeText(source)
@@ -139,14 +139,27 @@ async function embedImage(image: HTMLImageElement) {
     image.replaceWith(image.alt)
     return
   }
-  const { currentSrc, width, height } = image
+  const { width, height } = image
   if (width === 0 || height === 0) {
     image.remove()
     return
   }
-  image.src = await toPng(currentSrc, width, height)
+  image.src = await toPng(await lightSvg(image), width, height)
   image.width = width
   image.height = height
+}
+
+/** SVGの中の `prefers-color-scheme` は、写しの配色ではなくOSの設定で決まるので、明るい画面の条件に書き換える。 */
+async function lightSvg(image: HTMLImageElement): Promise<HTMLImageElement> {
+  const url = image.currentSrc
+  if (!new URL(url).pathname.toLowerCase().endsWith('.svg')) return image
+  try {
+    const source = await (await fetch(url)).text()
+    return await loadImage(svgUrl(fixScheme(source, 'light')))
+  } catch {
+    // セッションが終わっていてファイルを読めなくても、画面に出ている画像は使える。
+    return image
+  }
 }
 
 /** 図を、写しの配色とフォントのまま、単独で描けるSVGにしてからPNGにする。 */
@@ -156,18 +169,20 @@ async function embedDrawing(drawing: SVGSVGElement) {
   Object.assign(drawing.style, { backgroundColor, colorScheme, fontFamily })
   for (const image of drawing.querySelectorAll('image')) {
     const box = image.getBBox()
-    const png = await toPng(image.href.baseVal, box.width, box.height).catch(() => '')
+    const png = await loadImage(image.href.baseVal)
+      .then((loaded) => toPng(loaded, box.width, box.height))
+      .catch(() => '')
     image.setAttribute('href', png)
   }
   const image = new Image(width, height)
-  const svg = new XMLSerializer().serializeToString(drawing)
-  image.src = await toPng(`data:image/svg+xml,${encodeURIComponent(svg)}`, width, height)
+  image.src = await toPng(await loadImage(svgUrl(new XMLSerializer().serializeToString(drawing))), width, height)
   image.alt = drawing.ariaLabel ?? ''
   drawing.replaceWith(image)
 }
 
-async function toPng(url: string, width: number, height: number): Promise<string> {
-  const image = await loadImage(url)
+const svgUrl = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`
+
+async function toPng(image: HTMLImageElement, width: number, height: number): Promise<string> {
   // 大きさの上限はブラウザーによって違い、超えたときは、例外になるか、読めないURLになる。
   for (const scale of [2, 1, 0.5]) {
     const canvas = document.createElement('canvas')
