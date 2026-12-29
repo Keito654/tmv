@@ -99,8 +99,9 @@ function restore(content: Element, { path, top }: Position) {
     if (!child?.checkVisibility()) break
     element = child
   }
-  const shift = element.getBoundingClientRect().top - top
-  // ChromiumとWebKitは、動かす量が0でも、始まったばかりの利用者のスクロールを止める。
+  // 端数を残すと、WebKitは1 px近くずれた所で止まる。
+  const shift = Math.round(element.getBoundingClientRect().top - top)
+  // ChromiumとWebKitは、位置が変わらない量でも、始まったばかりの利用者のスクロールを止める。
   if (shift) scrollBy(0, shift)
 }
 
@@ -111,10 +112,10 @@ function reveal(content: Element, fragment: string): Position | undefined {
   for (let closed = target.closest('details'); closed; closed = closed.parentElement!.closest('details')) {
     closed.open = true
   }
-  target.scrollIntoView()
   // 次のTabが、移動した先から始まるようにする。
   if (target.tabIndex < 0) target.tabIndex = -1
   target.focus({ preventScroll: true })
+  // 動かすのは `restore` に任せる。`scrollIntoView` で動かすと、WebKitは、続く `scrollBy` で、直後の `scrollY` と違う所に着く。
   return { path: pathTo(target, content), top: parseFloat(getComputedStyle(target).scrollMarginTop) }
 }
 

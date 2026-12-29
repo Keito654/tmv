@@ -152,6 +152,28 @@ test.describe('リンク', () => {
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(500)
   })
 
+  test('見出しに着いた後、下の本文が伸びるのと同時に動かしても、スクロールを止めない', async ({ page, workspace }) => {
+    const text = '段落\n\n'.repeat(60)
+    // 前の見出しの高さで、目的の見出しの位置に端数を付ける。
+    const file = workspace.write(
+      'a.md',
+      `${'## 前\n\n'.repeat(4)}${text}## 節\n\n<details><summary>下</summary>\n\n${text}</details>\n\n${text}`,
+    )
+    const session = await workspace.open(file)
+    await page.goto(`${session.url}#節`)
+    const heading = page.getByRole('heading', { name: '節' })
+    await expect(heading).toBeInViewport()
+    const top = () => heading.evaluate((element) => element.getBoundingClientRect().top)
+    const before = await top()
+
+    await page.evaluate(() => {
+      document.querySelector('details')!.open = true
+      scrollBy({ top: 500, behavior: 'smooth' })
+    })
+
+    await expect.poll(async () => Math.round(before - (await top()))).toBe(500)
+  })
+
   test('スクロールが終わる前に再読み込みしても、離れたときの位置に戻る', async ({ page, workspace }) => {
     await page.goto((await workspace.open('github.md')).url)
     await expect(page.getByRole('heading', { name: 'GitHub記法' })).toBeVisible()
@@ -204,6 +226,26 @@ test.describe('リンク', () => {
     await page.goBack()
     await loaded()
     await expect.poll(top).toBe(216)
+  })
+
+  test('画像が次々に届く間に目次を押しても、押した見出しに着く', async ({ page, workspace }) => {
+    workspace.write('絵.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="300"/>')
+    const count = 40
+    const images = Array.from({ length: count }, (_, i) => `![図${i}](絵.svg?${i})\n`).join('\n')
+    // 前の見出しの高さで、目的の見出しの位置に端数を付ける。
+    const file = workspace.write('a.md', `[節へ](#節)\n\n${'## 前\n\n'.repeat(4)}${images}\n## 節\n\n${'段落\n\n'.repeat(60)}`)
+    await page.route('**/file/**', async (route) => {
+      const index = Number(new URL(route.request().url()).search.slice(1))
+      await new Promise((resolve) => setTimeout(resolve, 50 + index * 10))
+      await route.continue()
+    })
+    await page.goto((await workspace.open(file)).url, { waitUntil: 'commit' })
+
+    await page.getByRole('link', { name: '節へ' }).click()
+    await expect(page.getByAltText(`図${count - 1}`)).toHaveJSProperty('naturalHeight', 300)
+
+    const top = () => page.getByRole('heading', { name: '節' }).evaluate((element) => element.getBoundingClientRect().top)
+    await expect.poll(async () => Math.abs((await top()) - 16)).toBeLessThan(2)
   })
 
   test('文字のない見出しがあっても、文書と「#」へのリンクは先頭から表示し、「戻る」で元の位置に戻る', async ({ page, workspace }) => {
