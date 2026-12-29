@@ -26,18 +26,24 @@ export function keepPosition(content: Element): void {
   let position: Position | undefined
   /** `position` を保ったときの `scrollY`。本文がまだ短く、目的の位置まで届いていないこともある。 */
   let heldAt = 0
+  /** `hold` が動かした分の `scroll` が、まだ届いていない。 */
+  let moving = false
 
   function hold(next: Position) {
     position = next
     // ブラウザーも位置を保とうとして動かすと、利用者のスクロールと区別できない。
     style.overflowAnchor = 'none'
+    const before = scrollY
     restore(content, next)
     heldAt = scrollY
+    moving ||= heldAt !== before
   }
 
   function releaseIfScrolled() {
-    // WebKitでは、`scrollBy` の直後に読んだ値と、後から `scroll` が届いたときの値が、2pxほど違うことがある。
-    if (Math.abs(scrollY - heldAt) < 3) return
+    // WebKitでは、`scrollBy` の直後に読んだ値と、その `scroll` が届いたときの値が、2pxほど違うことがある。
+    if (moving && Math.abs(scrollY - heldAt) < 3) heldAt = scrollY
+    moving = false
+    if (scrollY === heldAt) return
     position = undefined
     style.overflowAnchor = ''
   }

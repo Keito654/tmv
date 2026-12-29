@@ -153,6 +153,23 @@ test.describe('リンク', () => {
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(500)
   })
 
+  test('1 pxずつゆっくり動かしても、引き戻さない', async ({ page, workspace }) => {
+    await page.goto((await workspace.open('github.md')).url)
+    await expect(page.getByRole('heading', { name: 'GitHub記法' })).toBeVisible()
+
+    const moved = await page.evaluate(async () => {
+      for (let i = 0; i < 5; i++) {
+        await new Promise((resolve) => {
+          addEventListener('scrollend', resolve, { once: true })
+          scrollBy(0, 1)
+        })
+      }
+      return scrollY
+    })
+
+    expect(moved).toBe(5)
+  })
+
   test('スクロールが終わる前に再読み込みしても、離れたときの位置に戻る', async ({ page, workspace }) => {
     await page.goto((await workspace.open('github.md')).url)
     await expect(page.getByRole('heading', { name: 'GitHub記法' })).toBeVisible()
