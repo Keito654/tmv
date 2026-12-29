@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  unit:
+    name: xUnit (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: dotnet test --project tests/Tmv.Tests
+
+  e2e:
+    name: E2Eと軽さ (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            test: test
+          - os: windows-latest
+            test: test:all-os
+          - os: macos-latest
+            test: test:all-os
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - run: dotnet publish src/Tmv -c Release
+
+      - uses: actions/cache@v6
+        with:
+          path: .playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('tests/e2e/package.json') }}
+      - run: pnpm exec playwright install --only-shell chromium
+        working-directory: tests/e2e
+
+      - run: pnpm run ${{ matrix.test }}
+        working-directory: tests/e2e
+
+      - run: pnpm run measure
+        if: ${{ !cancelled() }}
+        working-directory: tests/e2e
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: playwright-${{ matrix.os }}
+          path: tests/e2e/test-results
+          if-no-files-found: ignore
