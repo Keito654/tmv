@@ -42,8 +42,8 @@ const serverUrl = () => `http://127.0.0.1:${(server.address() as AddressInfo).po
 
 let sandbox: string
 beforeEach(() => {
-  // 空白と日本語を含むホームフォルダーでも動くことを、すべての試験で確かめる。
-  sandbox = createTemporaryFolder('tmv 導入 ')
+  // 空白、日本語、引用符を含むホームフォルダーでも動くことを、すべての試験で確かめる。PowerShellでは ’ も引用符になる。
+  sandbox = createTemporaryFolder("tmv 'O’Neil' 導入 ")
   requests.length = 0
   release = {}
 })
@@ -473,43 +473,63 @@ describe('install.sh', { skip: isWindows }, () => {
   })
 
   describe('PATHの案内', () => {
-    /** 端末を新しく開いたときと同じ種類のシェルを起動する引数。 */
-    const shells: Record<string, string[]> = {
-      sh: ['-lc'],
-      bash: [process.platform === 'darwin' ? '-lc' : '-ic'],
-      zsh: ['-ic'],
-      fish: ['-c'],
+    const existingLine = 'export EXISTING=設定済み'
+    /** 導入し、案内されたコマンドをそのまま実行する。 */
+    async function followGuide(shell: string, env: NodeJS.ProcessEnv): Promise<void> {
+      release = fakeRelease('1.0.0')
+      const { stdout } = await install({ ...env, SHELL: shell })
+      assertIncludes(stdout, `${installFolder()} がPATHに含まれていません。`)
+      const guided = stdout.trimEnd().split('\n').at(-1)!.trim()
+      const result = await run(shell, ['-c', guided], { env })
+      assert.equal(result.code, 0, result.stderr)
     }
 
-    for (const [name, openTerminal] of Object.entries(shells)) {
+    /** シェル、端末を新しく開いたときと同じ種類で起動する引数、そのシェルが読む設定ファイル。 */
+    const terminals: [name: string, openTerminal: string, profile: string, ZDOTDIR?: string][] = [
+      ['sh', '-lc', '.profile'],
+      ['zsh', '-ic', '.zshrc'],
+      ['zsh', '-ic', '.zshrc', '.config/zsh "$HOME"'],
+      ['fish', '-c', '.config/fish/config.fish'],
+    ]
+    if (process.platform === 'darwin') {
+      // macOSのbashは、この順で最初に見つかったものだけを読む。
+      for (const profile of ['.bash_profile', '.bash_login', '.profile']) terminals.push(['bash', '-lc', profile])
+    } else {
+      terminals.push(['bash', '-ic', '.bashrc'])
+    }
+    const states: [name: string, content?: string][] = [
+      ['ない'],
+      ['空', ''],
+      ['改行で終わる', `${existingLine}\n`],
+      ['改行で終わらない', existingLine],
+    ]
+
+    for (const [name, openTerminal, profile, ZDOTDIR] of terminals) {
       const shell = findCommand(name)
-      test(`案内したコマンドを実行すると、新しい端末で tmv が見つかる: ${name}`, { skip: !shell }, async () => {
-        release = fakeRelease('1.0.0')
-        const { stdout } = await install({ SHELL: shell })
-        assertIncludes(stdout, `${installFolder()} がPATHに含まれていません。`)
+      for (const [state, content] of states) {
+        const title = `${name}、${ZDOTDIR ? 'ZDOTDIR の ' : ''}${profile} が${state}`
+        test(`案内したコマンドを実行すると、元の設定が残り、新しい端末で tmv が見つかる: ${title}`, { skip: !shell }, async () => {
+          const env = environment(ZDOTDIR ? { ZDOTDIR: path.join(sandbox, ZDOTDIR) } : {})
+          const file = path.join(env.ZDOTDIR ?? sandbox, profile)
+          mkdirSync(path.dirname(file), { recursive: true })
+          if (content !== undefined) writeFileSync(file, content)
 
-        const guided = stdout.trimEnd().split('\n').at(-1)!.trim()
-        const env = environment()
-        assert.equal((await run(shell!, ['-c', guided], { env })).code, 0)
-        const found = await run(shell!, [...openTerminal, 'command -v tmv'], { env })
-        assert.equal(found.stdout.trim(), installed())
-      })
+          await followGuide(shell!, env)
+
+          const opened = await run(shell!, [openTerminal, 'echo "$EXISTING"; command -v tmv'], { env })
+          assert.equal(opened.stdout, `${content ? '設定済み' : ''}\n${installed()}\n`, opened.stderr)
+        })
+      }
     }
 
-    // macOSのbashは、~/.bash_profile、~/.bash_login、~/.profile のうち、最初に見つかったものだけを読む。
-    for (const profile of ['.bash_profile', '.bash_login', '.profile']) {
-      test(`macOSのbashで、すでにある設定も読まれ続ける: ~/${profile}`, { skip: process.platform !== 'darwin' }, async () => {
-        release = fakeRelease('1.0.0')
-        writeFileSync(path.join(sandbox, profile), 'export EXISTING=設定済み\n')
+    test('案内したコマンドは、元の行を変えず、変数を展開せずに書く', async () => {
+      const file = path.join(sandbox, '.profile')
+      writeFileSync(file, existingLine)
 
-        const { stdout } = await install({ SHELL: '/bin/bash' })
-        const env = environment()
-        await run('/bin/bash', ['-c', stdout.trimEnd().split('\n').at(-1)!.trim()], { env })
+      await followGuide('/bin/sh', environment())
 
-        const opened = await run('/bin/bash', ['-lc', 'echo "$EXISTING"; command -v tmv'], { env })
-        assert.equal(opened.stdout, `設定済み\n${installed()}\n`)
-      })
-    }
+      assert.equal(readFileSync(file, 'utf8'), `${existingLine}\nexport PATH="$HOME/.local/bin:$PATH"\n`)
+    })
   })
 
   test('install.ps1 は、Windows以外では install.sh を案内する', { skip: !findCommand('pwsh') }, async () => {
