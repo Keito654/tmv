@@ -30,7 +30,18 @@ switch (CommandLine.Parse(args))
 
 static int Open(Command.Open command)
 {
-    var path = Path.GetFullPath(command.Path);
+    string path;
+    try
+    {
+        path = Path.GetFullPath(command.Path);
+    }
+    catch (Exception e) when (LocalFile.IsReadError(e))
+    {
+        // 作業フォルダーが消えていると、相対パスを解決できない。
+        Terminal.WriteErrorLine(LocalFile.DescribeReadError(command.Path, e).Message);
+        return 1;
+    }
+
     if (Directory.Exists(path))
     {
         Terminal.WriteErrorLine($"フォルダーは開けません。ファイルを指定してください: {command.Path}");

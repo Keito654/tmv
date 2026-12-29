@@ -1,6 +1,6 @@
 import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
-import { findTmv } from './processes.ts'
+import { findTmv, isWindows, run, tmvPath } from './processes.ts'
 import { expect, test } from './test.ts'
 
 for (const args of [[], ['--help']]) {
@@ -25,6 +25,8 @@ const failures: [name: string, args: string[], message: string][] = [
   ['フォルダー', ['.'], 'フォルダーは開けません'],
   ['複数のファイル', ['a.md', 'b.md'], '複数のファイルを一度に開くことはできません'],
   ['オプションだけ', ['--no-open'], '表示するファイルを指定してください'],
+  ['空の名前', [''], 'ファイルの名前が空です'],
+  ['空白だけの名前', [' '], 'ファイルの名前が空です'],
   ['不明なオプション', ['--watch', 'a.md'], '不明なオプションです: --watch'],
   ['数値でないポート', ['--port', 'abc', 'a.md'], '--port には1から65535までの番号'],
   ['範囲外のポート', ['--port=65536', 'a.md'], '--port には1から65535までの番号'],
@@ -42,6 +44,19 @@ for (const [name, args, message] of failures) {
     expect(result.stderr).toContain(message)
   })
 }
+
+test('消えたフォルダーの中でも、相対パスはエラーにし、絶対パスは開く', async ({ workspace }) => {
+  test.skip(isWindows, 'Windowsでは、作業フォルダーを消せない')
+  const file = workspace.write('a.md', '')
+  const inRemovedFolder = (...args: string[]) =>
+    run('sh', ['-c', 'mkdir gone && cd gone && rmdir ../gone && exec "$0" "$@"', tmvPath, ...args], { cwd: workspace.folder })
+
+  const relative = await inRemovedFolder('a.md')
+  expect(relative).toMatchObject({ code: 1, stdout: '' })
+  expect(relative.stderr).toContain('ファイルが見つかりません: a.md')
+
+  expect(await inRemovedFolder('--no-open', file)).toMatchObject({ code: 0, stderr: '' })
+})
 
 test('指定したポートで待ち受け、使用中ならエラーにする', async ({ workspace }) => {
   workspace.write('a.md', '# 文書A\n')
