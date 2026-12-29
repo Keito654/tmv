@@ -25,6 +25,7 @@ test('見本を表示し、本文の外部画像のほかは外部と通信し�
     ['html.md', '生HTML'],
     ['links.md', 'リンク'],
     ['mermaid.md', 'Mermaid'],
+    ['frontmatter.md', 'frontmatter'],
   ] as const) {
     const session = await workspace.open(file)
     await page.goto(session.url, { waitUntil: 'networkidle' })
