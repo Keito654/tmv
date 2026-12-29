@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { show, texts } from './show'
+import { attributes, show, texts } from './show'
 
 declare global {
   interface Window {
@@ -65,6 +65,89 @@ test.each(['script', 'style', 'iframe', 'object', 'embed', 'form', 'button', 'te
     expect(article.textContent).toMatch(/^前.*後/)
   },
 )
+
+// 期待する結果は、GitHubの /markdown APIで確かめた。
+describe('地の文に書いたタグ名は、後ろの本文を巻き込まない', () => {
+  const asText = 'title textarea style xmp iframe noembed noframes script plaintext'
+  const removed = 'template video audio svg math noscript foreignObject select button object nav String'
+
+  describe.each([
+    ...asText.split(' ').map((name) => ({ name, open: `<${name}>`, close: `</${name}>` })),
+    ...removed.split(' ').map((name) => ({ name, open: '', close: '' })),
+  ])('<$name>', ({ name, open, close }) => {
+    test('閉じていないとき', () => {
+      const article = show(`前 <${name}> 中 [**リンク**](a.md)。\n\n## 節\n\n後`)
+      expect(texts(article, ':scope > *')).toEqual([`前 ${open} 中 リンク。`, '節', '後'])
+      expect(texts(article, 'p > a > strong')).toEqual(['リンク'])
+    })
+
+    test('閉じているとき', () => {
+      const article = show(`前 <${name}>中 [**リンク**](a.md)</${name}>。\n\n後`)
+      expect(texts(article, ':scope > *')).toEqual([`前 ${open}中 リンク${close}。`, '後'])
+      expect(texts(article, 'p > a > strong')).toEqual(['リンク'])
+    })
+
+    test('ブロックとして書いたとき', () => {
+      const article = show(`<${name}>\n中\n</${name}>\n\n## 節\n\n後`)
+      expect(article.textContent.replace(/\s+/g, ' ').trim()).toBe([open, '中', close, '節 後'].filter(Boolean).join(' '))
+      expect(texts(article, ':scope > h2')).toEqual(['節'])
+    })
+
+    test('ブロックを閉じていないとき', () => {
+      const article = show(`<div>\n<${name}>\n中\n</div>\n\n## 節\n\n後`)
+      expect(article.textContent.replace(/\s+/g, ' ').trim()).toBe([open, '中 節 後'].filter(Boolean).join(' '))
+      expect(texts(article, ':scope > h2')).toEqual(['節'])
+    })
+  })
+
+  test.each([
+    ['大文字と属性', '前 <TITLE id="a">中</Title> <SVG viewBox="0 0 1 1" title="a > b">後</SVG>', '前 <TITLE id="a">中</Title> 後'],
+    ['似た名前', 'a <titles> b <style-x> c', 'a  b  c'],
+    ['SVGの中身', '<svg><title>T</title><text>文字</text><path d="M0"/></svg> 後', '<title>T</title>文字 後'],
+    ['MathMLの中身', '<math><mi>x</mi><mo>+</mo></math> 後', 'x+ 後'],
+    ['コメントの中', '<!-- <title> <svg --> 後', '後'],
+    ['終わりのないタグ', '<title 前\n**後** <b>x</b>', '<title 前\n**後** x'],
+    ['コード', '`<title>` と `<svg>`\n\n    <style>', '<title> と <svg>\n<style>'],
+  ])('%s', (_, source, expected) => {
+    expect(show(source).textContent.trim()).toBe(expected)
+  })
+
+  test.each([
+    ['ヒアドキュメント', '<pre>\ncat <<EOF >config.yml\nname: test\nEOF\n</pre>\n\n後', 'cat <config.yml\nname: test\nEOF\n\n後'],
+    ['ヒアドキュメントとタグ名', '<pre>\ncat <<EOF >title\nEOF\n</pre>\n\n後', 'cat <title\nEOF\n\n後'],
+    ['山括弧で囲んだタグ', '<p>\ntmv <<u>file</u>> <<font color="red">USER</font>>\n</p>', 'tmv <file> <USER>'],
+    ['外したタグの前後', '<div>\n<<x>svg>中 <scr<x>ipt>後\n</div>\n\n末', '<svg>中 ipt>後\n\n末'],
+    ['終わりのない引用符', '<div title="x>中\n</div>\n\n後', '<div title="x>中\n\n後'],
+    ['終わりのないコメント', '<div>\n<!-- 中\n\n後', '<!-- 中\n後'],
+    ['--!> で閉じたコメント', '<!-- x --!> 中 <svg> --> 後', '中  --> 後'],
+    ['CDATA', '<![CDATA[ 中 <b>x</b> ]]> 後', 'x ]]> 後'],
+    ['文書型宣言', '前 <!DOCTYPE html> 中 <!doctype html> 後', '前  中 <!doctype html> 後'],
+    ['処理命令', '前 <?php x ?> 中 <?= $x > 3 ?> 後', '前  中 <?= $x > 3 ?> 後'],
+    ['is属性', '<p is="x-y">前</p>\n\n後', '前\n後'],
+  ])('消えない: %s', (_, source, expected) => {
+    expect(show(source).textContent.trim()).toBe(expected)
+  })
+
+  test.each([
+    ['見出し', '## \\<Button> の使い方 <!-- omit in toc -->', 'h2', '<Button> の使い方'],
+    ['見出しのタグ名', '## <title> の書き方 <!-- omit in toc -->', 'h2', '<title> の書き方'],
+    ['段落', 'x&lt;y のとき真。<!-- 例を足す -->', 'p', 'x<y のとき真。'],
+    ['項目', '- List&lt;String&gt; を返す <!-- 要確認 -->', 'li', 'List<String> を返す'],
+    ['表', '| Array&lt;T&gt; <!-- 注 --> |\n|---|', 'th', 'Array<T>'],
+    ['pre', '<pre>\n<!-- 例 -->\n&lt;a&gt;\n</pre>', 'pre', '<a>'],
+  ])('文字としての「<x」とコメントが同じ要素にあっても消えない: %s', (_, source, selector, expected) => {
+    expect(texts(show(source), selector).map((text) => text.trim())).toEqual([expected])
+  })
+
+  test('属性の値は変えない', () => {
+    const article = show('<img src="a.png" alt="<title> List<String> a > <svg>">\n\n![<style> <svg>](a.png)')
+    expect(attributes(article, 'img', 'alt')).toEqual(['<title> List<String> a > <svg>', '<style> <svg>'])
+  })
+
+  test('<image> は、ブラウザーと同じく <img> として扱う', () => {
+    expect(attributes(show('<image src="a.png" alt="図">'), 'img', 'alt')).toEqual(['図'])
+  })
+})
 
 test('入力欄は、操作できないチェックボックスだけを残す', () => {
   const article = show('<div><input type="checkbox" checked><input type="text" value="x"><input></div>')

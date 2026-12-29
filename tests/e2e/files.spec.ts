@@ -29,6 +29,26 @@ test('ローカルのHTMLは、CSSと画像を表示し、スクリプトを実�
   await expect(file).toHaveTitle('元のまま')
 })
 
+test('ローカルのHTMLは、外部の画像を読み込まない', async ({ page, workspace }) => {
+  const requests: string[] = []
+  await page.context().route('https://tmv.example/**', (route) => {
+    requests.push(route.request().url())
+    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="7" height="7"/>' })
+  })
+  workspace.write('dot.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="7" height="7"/>')
+  workspace.write(
+    'page.html',
+    `<!doctype html><img src="https://tmv.example/a.svg" referrerpolicy="unsafe-url">
+     <p style="background: url(https://tmv.example/b.svg)">本文</p><img src="dot.svg">`,
+  )
+
+  const file = await openFile(page, workspace, 'page.html')
+
+  await expect(file.locator('img').last()).toHaveJSProperty('naturalWidth', 7)
+  await expect(file.locator('img').first()).toHaveJSProperty('complete', true)
+  expect(requests).toEqual([])
+})
+
 test('ローカルのSVGは、スクリプトを実行しない', async ({ page, workspace }) => {
   workspace.write(
     'evil.svg',

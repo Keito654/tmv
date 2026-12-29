@@ -73,6 +73,21 @@ function strikethrough({ inline }: MarkdownIt) {
 
 /** 標準の http(s):// とメールアドレスに www. を加える。スキームのない名前まで広げると、README.md もリンクになる。 */
 function bareUrls({ linkify }: MarkdownIt) {
+  // 標準の規則がURLに含める末尾の `:` や `~` などを、GitHubと同じく外す。
+  for (const scheme of ['http:', 'https:']) {
+    linkify.add(scheme, {
+      validate(text, position, { re }) {
+        const pattern = re.get_http_validator()
+        pattern.lastIndex = position
+        const url = pattern.exec(text)?.[0]
+        if (!url) return 0
+        let end = url.length
+        while (`?!.,:*_~'"`.includes(url[end - 1]!)) end--
+        return end
+      },
+    })
+  }
+
   const slashes = '//'
   linkify.add('ftp:', null)
   linkify.add(slashes, null)

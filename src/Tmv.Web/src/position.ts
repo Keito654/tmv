@@ -21,7 +21,7 @@ interface Position {
  */
 export function keepPosition(content: Element): void {
   const { style } = document.documentElement
-  let fragment = location.hash
+  let url = location.href
   /** 保つ位置。利用者がスクロールしている間は決まらない。 */
   let position: Position | undefined
   /** `position` を保ったときの `scrollY`。本文がまだ短く、目的の位置まで届いていないこともある。 */
@@ -47,7 +47,7 @@ export function keepPosition(content: Element): void {
   }
 
   function arrive() {
-    position = history.state ?? reveal(content, fragment)
+    position = history.state ?? reveal(content, location.hash)
     settle()
   }
 
@@ -68,8 +68,9 @@ export function keepPosition(content: Element): void {
   }).observe(content)
   addEventListener('popstate', () => {
     // 同じ `#見出し` へのリンクをもう一度押したときは、履歴を移らないので前の位置が残っている。
-    if (location.hash === fragment) history.replaceState(null, '')
-    fragment = location.hash
+    // `location.hash` で比べると、「#」だけのリンクから戻ったときと区別できない。
+    if (location.href === url) history.replaceState(null, '')
+    url = location.href
     arrive()
   })
 }
@@ -126,5 +127,7 @@ function pathTo(target: Element, content: Element): number[] {
 }
 
 function findContent(name: string): HTMLElement | undefined {
+  // 「#」や「#」のないURLは、文字のない見出しの、接頭辞だけの `id` を指さない。
+  if (!name) return
   return document.getElementById(contentIdPrefix + name) ?? document.getElementsByName(contentIdPrefix + name)[0]
 }
