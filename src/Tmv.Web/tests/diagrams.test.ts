@@ -172,6 +172,17 @@ describe('配色', () => {
     expect(color(icon)).toBe('rgb(144, 164, 174)')
   })
 
+  test('片方の配色にだけある文字の縁取りは、もう片方では見せない', async () => {
+    const article = await showDrawn(mermaid('zenuml\nA\ngroup G #ffffff {\nB\n}\nA->B: 明るい枠にまたがる長い文字'))
+    const label = [...article.querySelectorAll('text')].find((text) => text.textContent.includes('またがる'))!
+    const outline = () => getComputedStyle(label).filter
+
+    scheme('light')
+    expect(outline()).not.toContain('rgb(0, 0, 0)')
+    scheme('dark')
+    expect(outline()).toContain('rgb(0, 0, 0)')
+  })
+
   // 無効な色は、黒で塗られる。
   test.each([
     ['none', 'agentflow TB\nflow a["枠"]\nb["図"]@{ shape: task }\nend'],
