@@ -34,7 +34,7 @@ static int Open(Command.Open command)
     {
         path = Path.GetFullPath(command.Path);
         // 開けるかどうかは、開いてみなければ分からない。セッションのプロセスに任せると、失敗が画面にしか出ない。
-        using var file = LocalFile.OpenRead(path);
+        using var file = LocalFile.OpenRead(path, documentPath: path);
     }
     catch (Exception e) when (LocalFile.IsReadError(e))
     {

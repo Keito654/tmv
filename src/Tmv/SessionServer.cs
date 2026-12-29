@@ -191,7 +191,7 @@ internal sealed class SessionServer : IAsyncDisposable
         await asset.CopyToAsync(context.Response.Body);
     }
 
-    private static async Task ServeFileAsync(HttpContext context, string encodedPath, Func<HttpContext, FileStream, Task> serve)
+    private async Task ServeFileAsync(HttpContext context, string encodedPath, Func<HttpContext, FileStream, Task> serve)
     {
         if (FileUrl.ToPath(encodedPath) is not { } path)
         {
@@ -201,7 +201,7 @@ internal sealed class SessionServer : IAsyncDisposable
 
         try
         {
-            await using var file = LocalFile.OpenRead(path);
+            await using var file = LocalFile.OpenRead(path, documentPath);
             await serve(context, file);
         }
         catch (Exception e) when (LocalFile.IsReadError(e) && !context.Response.HasStarted)
