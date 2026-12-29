@@ -1,18 +1,15 @@
-import createMarkdownIt from 'markdown-it'
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import type { Viewer, ViewerProps } from '..'
 import { resolveReferences } from './resolveReferences'
 import { sanitize } from './sanitize'
-
-const markdown = createMarkdownIt({ html: true })
-markdown.validateLink = () => true
+import { toHtml } from './syntax'
 
 function MarkdownView({ source, references }: ViewerProps) {
   const article = useRef<HTMLElement>(null)
 
   useLayoutEffect(() => {
     // 画像の読み込みは画面に入れた時点で始まるので、URLはその前に直す。
-    const body = sanitize(markdown.render(source))
+    const body = sanitize(toHtml(source))
     resolveReferences(body, references)
     article.current!.replaceChildren(body)
   }, [source, references])

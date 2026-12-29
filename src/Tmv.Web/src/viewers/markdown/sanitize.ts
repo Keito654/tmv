@@ -9,7 +9,7 @@ const allowedTags =
 const allowedAttributes =
   'align alt aria-hidden aria-label cellpadding cellspacing checked clear colspan datetime dir disabled height href ' +
   'hspace id lang loading media name nowrap open reversed rowspan scope sizes span src srcset start title type valign ' +
-  'value vspace width'
+  'value vspace width data-footnotes data-footnote-ref data-footnote-backref'
 
 // 共有のインスタンスに登録したフックは、DOMPurifyを使うほかのライブラリにも効いてしまう。
 const purifier = createDOMPurify(window)
