@@ -96,3 +96,36 @@ test('テーマで変わる `<picture>` を、選んだテーマに合わせる'
   await page.getByRole('button', { name: 'ダークテーマにする' }).click()
   await expect.poll(shown).toMatch(/dark\.svg$/)
 })
+
+test.describe('本文の幅', () => {
+  const contentWidth = async (page: Page) => (await page.getByRole('article').boundingBox())!.width
+
+  test('広げた幅を、次のセッションにも引き継ぐ', async ({ page, workspace }) => {
+    workspace.write('a.md', '# 文書A\n')
+    await page.setViewportSize({ width: 1600, height: 800 })
+    await page.goto((await workspace.open('a.md')).url)
+    await expect.poll(() => contentWidth(page)).toBe(864)
+
+    await page.getByRole('button', { name: '本文を広くする' }).click()
+    await expect.poll(() => contentWidth(page)).toBeGreaterThan(1400)
+
+    await page.goto((await workspace.open('a.md')).url)
+    await expect(page.getByRole('heading', { name: '文書A' })).toBeVisible()
+    expect(await contentWidth(page)).toBeGreaterThan(1400)
+    await page.getByRole('button', { name: '本文を狭くする' }).click()
+    await expect.poll(() => contentWidth(page)).toBe(864)
+  })
+
+  for (const width of [320, 900, 1000]) {
+    test(`ツールバーは、本文と重ならない: ${width}px`, async ({ page, workspace }) => {
+      workspace.write('a.md', `# 文書A\n\n${'長い段落。'.repeat(200)}\n`)
+      await page.setViewportSize({ width, height: 600 })
+      await page.goto((await workspace.open('a.md')).url)
+      const content = (await page.getByRole('article').boundingBox())!
+      const toolbar = (await page.getByRole('banner').boundingBox())!
+
+      expect(toolbar.x).toBeGreaterThan(content.x + content.width)
+      expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(width)
+    })
+  }
+})

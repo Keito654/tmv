@@ -37,6 +37,10 @@
   @media print {
     color-scheme: light !important;
   }
+
+  &[data-width='wide'] {
+    --content-width: none;
+  }
 }
 
 body {
@@ -117,4 +121,16 @@ main {
 
 .icon-dark {
   --icon: url('@primer/octicons/build/svg/moon-16.svg');
+}
+
+.icon-wide {
+  --icon: url('@primer/octicons/build/svg/unfold-16.svg');
+}
+
+.icon-narrow {
+  --icon: url('@primer/octicons/build/svg/fold-16.svg');
+}
+
+:is(.icon-wide, .icon-narrow)::before {
+  rotate: 90deg;
 }

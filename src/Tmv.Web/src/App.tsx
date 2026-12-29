@@ -47,7 +47,7 @@ export function App({ page }: { page: SessionPage }) {
   return (
     <>
       <main ref={main}>{view(content, page, { references, zoom: setZoomed })}</main>
-      <Toolbar theme={shownTheme} onChange={changeSettings} />
+      <Toolbar theme={shownTheme} width={settings.width} onChange={changeSettings} />
       {zoomed && <Zoom target={zoomed} onClose={() => setZoomed(null)} />}
     </>
   )
