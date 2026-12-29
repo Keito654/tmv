@@ -78,12 +78,15 @@
     $path = "$env:Path;$([Environment]::GetEnvironmentVariable('Path', 'User'))" -split ';'
     if ($path -notcontains $folder) {
         $quoted = $folder.Replace("'", "''")
+        # SetEnvironmentVariable でPathを書くと、%USERPROFILE% などが展開したままになるので、レジストリに直接書く。
+        # その後の SetEnvironmentVariable は、存在しない変数を消すだけだが、環境変数の変更をWindowsに通知する。
+        # 通知しないと、新しく開くターミナルに反映されない。
         Write-Host @"
 
 $folder がPATHに含まれていません。
 次のコマンドを実行してからターミナルを開き直すと、tmv で起動できます。
 
-  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';$quoted', 'User')
+  Set-ItemProperty -Path HKCU:\Environment -Name Path -Type ExpandString -Value ((Get-Item HKCU:\Environment).GetValue('Path', '', 'DoNotExpandEnvironmentNames') + ';$quoted'); [Environment]::SetEnvironmentVariable('TMV_PATH_UPDATED', [NullString]::Value, 'User')
 "@
     }
 }

@@ -70,23 +70,58 @@ function releaseOf(archive: Buffer): Release {
 
 const realRelease = () => releaseOf(readFileSync(path.join(releaseFolder, archiveName)))
 
+/** Windowsに標準で入っているコンパイラーで、C#の実行ファイルを作る。 */
+function compile(output: string, source: string): void {
+  writeFileSync(`${output}.cs`, source)
+  const compiler = path.join(process.env.SystemRoot!, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe')
+  execFileSync(compiler, ['/nologo', `/out:${output}`, `${output}.cs`])
+}
+
 /** `--version` に答えるだけのtmvのリリース。 */
 function fakeRelease(version: string, exitCode = 0): Release {
   const contents = path.join(sandbox, 'fake', version)
   mkdirSync(contents, { recursive: true })
   if (isWindows) {
-    const source = path.join(contents, 'tmv.cs')
-    writeFileSync(
-      source,
+    compile(
+      path.join(contents, executable),
       `class Tmv { static int Main() { System.Console.WriteLine("tmv ${version}"); return ${exitCode}; } }`,
     )
-    const compiler = path.join(process.env.SystemRoot!, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe')
-    execFileSync(compiler, ['/nologo', `/out:${path.join(contents, executable)}`, source])
   } else {
     writeScript(path.join(contents, executable), [`echo "tmv ${version}"`, `exit ${exitCode}`])
   }
   for (const name of ['LICENSE', 'THIRD-PARTY-NOTICES.txt']) writeFileSync(path.join(contents, name), '')
   return releaseOf(readFileSync(pack(contents, contents)))
+}
+
+/**
+ * 環境変数の変更の通知を待ち始める。返した関数は、通知を受け取ったかを答える。
+ * エクスプローラーは、この通知を受けて、新しく開く端末に渡す環境変数を読み直す。
+ */
+async function listenForEnvironmentChange(): Promise<() => Promise<boolean>> {
+  const listener = path.join(sandbox, 'listener.exe')
+  compile(
+    listener,
+    `class Listener : System.Windows.Forms.Form {
+      protected override void WndProc(ref System.Windows.Forms.Message message) {
+        const int WM_SETTINGCHANGE = 0x1A;
+        if (message.Msg == WM_SETTINGCHANGE &&
+            System.Runtime.InteropServices.Marshal.PtrToStringUni(message.LParam) == "Environment") {
+          System.Environment.Exit(0);
+        }
+        base.WndProc(ref message);
+      }
+      static void Main() {
+        using (var listener = new Listener()) {
+          System.Console.WriteLine(listener.Handle);
+          System.Windows.Forms.Application.Run();
+        }
+      }
+    }`,
+  )
+  const child = spawn(listener, { stdio: ['ignore', 'pipe', 'inherit'], timeout: 20_000 })
+  const received = new Promise<boolean>((resolve) => child.on('close', (code) => resolve(code === 0)))
+  await new Promise((resolve) => child.stdout.once('data', resolve))
+  return () => received
 }
 
 function environment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
@@ -262,6 +297,38 @@ for (const [shell, runIn] of Object.entries(shells)) {
       })
 
       assert.ok(!stdout.includes('PATH'), stdout)
+    })
+
+    // 利用者の環境変数を書き換えるので、使い捨ての環境でだけ動かす。
+    const canChangeUserPath = isWindows && Boolean(process.env.CI)
+    test('案内したコマンドは、利用者のPATHの変数を展開せずに導入先を加える', { skip: !canChangeUserPath }, async () => {
+      const { stdout } = await installSuccessfully(fakeRelease('1.0.0'))
+      assertIncludes(stdout, `${installFolder()} がPATHに含まれていません。`)
+      const guided = stdout.trimEnd().split('\n').at(-1)!.trim()
+      const reg = (...args: string[]) => execFileSync('reg', args, { stdio: 'ignore' })
+      const backup = path.join(sandbox, 'environment.reg')
+      reg('export', 'HKCU\\Environment', backup)
+      try {
+        const existing = '%USERPROFILE%\\bin;C:\\plain'
+        reg('add', 'HKCU\\Environment', '/v', 'Path', '/t', 'REG_EXPAND_SZ', '/d', existing, '/f')
+        const receivedChange = await listenForEnvironmentChange()
+
+        const result = await runIn(
+          `${guided}; $key = Get-Item HKCU:\\Environment; $key.GetValueKind('Path')
+          $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames'); $key.GetValue('Path')`,
+        )
+
+        assert.equal(result.code, 0, result.stderr)
+        assert.deepEqual(result.stdout.trim().split(/\r?\n/), [
+          'ExpandString',
+          `${existing};${installFolder()}`,
+          `${process.env.USERPROFILE}\\bin;C:\\plain;${installFolder()}`,
+        ])
+        assert.ok(await receivedChange(), '環境変数の変更が通知されない')
+      } finally {
+        reg('delete', 'HKCU\\Environment', '/v', 'Path', '/f')
+        reg('import', backup)
+      }
     })
   })
 }
@@ -502,18 +569,5 @@ describe('install.ps1', { skip: !isWindows }, () => {
     assertIncludes(result.stderr, 'Windowsの ARM64 には対応していません')
     assert.deepEqual(requests, [])
     assert.ok(!existsSync(installFolder()))
-  })
-
-  // 利用者の環境変数を書き換えるので、使い捨ての環境でだけ動かす。
-  test('案内したコマンドを実行すると、利用者のPATHに加わる', { skip: !process.env.CI }, async () => {
-    release = fakeRelease('1.0.0')
-    const { stdout } = await run5(installCommand())
-    assertIncludes(stdout, `${installFolder()} がPATHに含まれていません。`)
-
-    const guided = stdout.trimEnd().split('\n').at(-1)!.trim()
-    const result = await run5(`${guided}; [Environment]::GetEnvironmentVariable('Path', 'User')`)
-
-    assert.equal(result.code, 0, result.stderr)
-    assert.ok(result.stdout.trim().split(';').includes(installFolder()), result.stdout)
   })
 })
