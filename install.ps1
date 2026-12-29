@@ -77,7 +77,8 @@
     Write-Host "$version を $installed に導入しました。"
     $path = "$env:Path;$([Environment]::GetEnvironmentVariable('Path', 'User'))" -split ';'
     if ($path -notcontains $folder) {
-        $quoted = $folder.Replace("'", "''")
+        # PowerShellは、’ なども引用符とみなす。
+        $quoted = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($folder)
         # SetEnvironmentVariable でPathを書くと、%USERPROFILE% などが展開したままになるので、レジストリに直接書く。
         # その後の SetEnvironmentVariable は、存在しない変数を消すだけだが、環境変数の変更をWindowsに通知する。
         # 通知しないと、新しく開くターミナルに反映されない。
