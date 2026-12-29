@@ -123,7 +123,7 @@ test.describe('リンク', () => {
     await expect(target).toBeInViewport()
   })
 
-  test('文字のない見出しがあっても、文書と「#」へのリンクは先頭から表示する', async ({ page, workspace }) => {
+  test('文字のない見出しがあっても、文書と「#」へのリンクは先頭から表示し、「戻る」で元の位置に戻る', async ({ page, workspace }) => {
     const filler = Array.from({ length: 80 }, (_, i) => `段落 ${i}\n`).join('\n')
     workspace.write('a.md', `# 文書\n\n${filler}\n## ![図](a.png)\n\n## 🎉\n\n## \n\n${filler}\n[先頭へ](#)\n`)
     await page.goto((await workspace.open('a.md')).url)
@@ -134,6 +134,13 @@ test.describe('リンク', () => {
     await link.scrollIntoViewIfNeeded()
     await expect(top).not.toBeInViewport()
     await link.click()
+    await expect(top).toBeInViewport()
+
+    // 「#」だけのリンクは、前後のURLの `location.hash` がどちらも空になる。
+    await page.goBack()
+    await expect(link).toBeInViewport()
+    await expect(top).not.toBeInViewport()
+    await page.goForward()
     await expect(top).toBeInViewport()
   })
 

@@ -17,7 +17,7 @@ interface Position {
  * 本文は読み込みの後に描画し、`id` には接頭辞があるので、ブラウザーに任せるとどちらも働かない。
  */
 export function keepPosition(content: Element): void {
-  let fragment = location.hash
+  let url = location.href
 
   const save = () => history.replaceState(currentPosition(content), '')
 
@@ -26,7 +26,7 @@ export function keepPosition(content: Element): void {
     if (position) {
       restore(content, position)
     } else {
-      reveal(fragment)
+      reveal(location.hash)
       save()
     }
   }
@@ -37,8 +37,9 @@ export function keepPosition(content: Element): void {
   addEventListener('scrollend', save)
   addEventListener('popstate', () => {
     // 同じ `#見出し` へのリンクをもう一度押したときは、履歴を移らないので前の位置が残っている。
-    if (location.hash === fragment) history.replaceState(null, '')
-    fragment = location.hash
+    // `location.hash` で比べると、「#」だけのリンクから戻ったときと区別できない。
+    if (location.href === url) history.replaceState(null, '')
+    url = location.href
     settle()
   })
 }
