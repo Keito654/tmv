@@ -19,6 +19,7 @@ export async function copyHtml(content: Element): Promise<void> {
 
 function toText(content: Element): string {
   const copy = copyContent(content)
+  writeAlternatives(content, copy)
   const stage = stageCopy(copy)
   writeListMarkers(copy)
   const text = copy.innerText
@@ -66,6 +67,15 @@ function stageCopy(copy: HTMLElement): HTMLElement {
   stage.append(copy)
   document.body.append(stage)
   return stage
+}
+
+/** 読み込めない画像の代わりの文字は、画面には見えるが、`innerText` に含まれない。 */
+function writeAlternatives(content: Element, copy: HTMLElement) {
+  const shown = content.querySelectorAll('img')
+  copy.querySelectorAll('img').forEach((image, index) => {
+    const { complete, naturalWidth } = shown[index]!
+    if (complete && naturalWidth === 0) image.replaceWith(image.alt)
+  })
 }
 
 /** リストの記号と番号は、画面には見えるが、`innerText` に含まれない。 */

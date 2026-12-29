@@ -29,13 +29,16 @@ test('テキストは、画面に見える文字だけをコピーする', async
     '- 項目\n- [x] 済み\n  1. 一つ目\n  2. 二つ目',
     '| 列A | 列B |\n|---|---|\n| 1 | 2 |',
     '```js\nconst a = 1\n```',
+    '前 ![ない画像](ない.png) 後 ![ある画像](images/square.png)',
     '<ol reversed><li>上</li><li>下</li></ol>',
     '<ol reversed start="9"><li>上</li><li value="5">中</li><li>下</li></ol>',
     '<details><summary>折りたたみ</summary>隠れた文</details>',
     '[^1]: 注',
   ].join('\n\n')
+  workspace.copySamples()
   workspace.write('a.md', source)
   await page.goto((await workspace.open('a.md')).url)
+  await expect(page.getByAltText('ない画像')).toHaveJSProperty('complete', true)
 
   await copy(page, 'テキスト')
 
@@ -50,6 +53,7 @@ test('テキストは、画面に見える文字だけをコピーする', async
     '列A\t列B',
     '1\t2',
     'const a = 1',
+    '前 ない画像 後',
     '2. 上',
     '1. 下',
     '9. 上',
