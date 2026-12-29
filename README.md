@@ -43,6 +43,7 @@ irm https://raw.githubusercontent.com/Keito654/tmv/main/install.ps1 | iex
 - [Releases](https://github.com/Keito654/tmv/releases)の最新版をダウンロードし、チェックサムを確かめてから導入する。Releasesに何もないうちは、エラーになる。
 - 更新するときも、同じコマンドを実行する。tmvで文書を開いたままでよい。
 - 管理者権限は要らない。
+- Macでは、macOS 14以降が要る。
 - Linuxでは、glibc 2.34以降（Ubuntu 22.04、Debian 12、RHEL 9など）が要る。Alpineなど、muslを使うものには対応しない。
 - 導入先がPATHに含まれていなければ、設定に使うコマンドを表示する。
 
