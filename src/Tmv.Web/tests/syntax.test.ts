@@ -88,6 +88,28 @@ describe('脚注', () => {
   })
 })
 
+describe('見出し', () => {
+  // 期待する結果は、GitHubの /markdown APIで確かめた。
+  test.each([
+    ['# はじめに（概要）、①「節」 `code` 👍 A&B', ['はじめに概要節-code--ab']],
+    ['# a\n# a\n# a-1\n# a', ['a', 'a-1', 'a-1-1', 'a-2']],
+    ['## 重複\n## 重複', ['重複', '重複-1']],
+    ['# x_y-z  two', ['x_y-z--two']],
+    ['# ㈱々〆ヶ・ー〜～！？…—–‐', ['々〆ヶー']],
+    ['# Ａｂｃ１２', ['ａｂｃ１２']],
+    ['### a_b *c* `d.e` [l](x) ![alt](i.png) <b>h</b> &amp; "q" 1.2', ['a_b-c-de-l--h--q-12']],
+    ['<h2 align="center">\n  HTMLの  見出し\n</h2>', ['--htmlの--見出し']],
+  ])('GitHubと同じ名前のリンクを付ける: %s', (source, slugs) => {
+    const article = show(source)
+    expect(attributes(article, '.anchor', 'href')).toEqual(slugs.map((slug) => `#${slug}`))
+    expect(attributes(article, '.anchor', 'id')).toEqual(slugs.map((slug) => `user-content-${slug}`))
+  })
+
+  test('本文のHTMLが付けたidも残す', () => {
+    expect(show('<h2 id="old">新しい名前</h2>').querySelector('h2#user-content-old .anchor')?.id).toBe('user-content-新しい名前')
+  })
+})
+
 describe('GitHub Alerts', () => {
   test.each([
     ['NOTE', 'Note'],

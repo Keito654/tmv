@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { keepPosition } from './position'
 import { referencesFrom } from './references'
 import type { SessionPage } from './sessionPage'
 import { type References, viewerFor } from './viewers'
@@ -23,6 +24,7 @@ async function load(sourceUrl: string): Promise<Content> {
 
 export function App({ page }: { page: SessionPage }) {
   const [content, setContent] = useState<Content>({ state: 'loading' })
+  const main = useRef<HTMLElement>(null)
   const references = useMemo(() => referencesFrom(page), [page])
 
   useEffect(() => {
@@ -30,7 +32,11 @@ export function App({ page }: { page: SessionPage }) {
     void load(page.sourceUrl).then(setContent)
   }, [page])
 
-  return <main>{view(content, page, references)}</main>
+  useLayoutEffect(() => {
+    if (content.state === 'ready') keepPosition(main.current!.firstElementChild!)
+  }, [content.state])
+
+  return <main ref={main}>{view(content, page, references)}</main>
 }
 
 function view(content: Content, page: SessionPage, references: References) {

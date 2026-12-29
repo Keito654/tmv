@@ -12,4 +12,8 @@ test.each(Object.entries(samples))('見本を描画できる: %s', (_, source) =
 
   expect(article.querySelectorAll('h1')).toHaveLength(1)
   expect(article.querySelector('script, style, svg, iframe, form, button')).toBeNull()
+  for (const link of article.querySelectorAll('a[href^="#"]')) {
+    const target = `user-content-${decodeURIComponent(link.getAttribute('href')!.slice(1))}`
+    expect(article.querySelector(`[id="${CSS.escape(target)}"]`), target).not.toBeNull()
+  }
 })

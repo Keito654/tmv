@@ -27,6 +27,86 @@ test('ローカルの画像を、相対パス、../、絶対パスで表示す�
 })
 
 test.describe('リンク', () => {
+  test('別の文書へ同じタブで移り、「戻る」で読んでいた位置に戻る', { tag: '@all-os' }, async ({ page, workspace }) => {
+    const filler = (name: string) => Array.from({ length: 80 }, (_, i) => `${name}の段落 ${i}\n`).join('\n')
+    workspace.write('a.md', `![図](images/figure.svg)\n\n${filler('前')}\n[次へ](別のフォルダー/b.md#目的の節)\n\n${filler('後')}`)
+    workspace.write('別のフォルダー/b.md', `# 文書B\n\n${filler('B')}\n## 目的の節\n\n[上のフォルダーへ](../a.md)\n\n${filler('C')}`)
+    await page.goto((await workspace.open('a.md')).url)
+    const link = page.getByRole('link', { name: '次へ' })
+    const top = () => link.evaluate((element) => element.getBoundingClientRect().top)
+    await link.evaluate(
+      (element) =>
+        new Promise((resolve) => {
+          addEventListener('scrollend', resolve, { once: true })
+          element.scrollIntoView({ block: 'center' })
+        }),
+    )
+    const before = await top()
+
+    await link.click()
+    await expect(page.getByRole('heading', { name: '目的の節' })).toBeInViewport()
+    await expect(page.getByRole('heading', { name: '文書B' })).not.toBeInViewport()
+
+    await page.goBack()
+    await expect(page.getByAltText('図')).toHaveJSProperty('complete', true)
+    await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThan(2)
+
+    await page.goForward()
+    await expect(page.getByRole('heading', { name: '目的の節' })).toBeInViewport()
+    await page.getByRole('link', { name: '上のフォルダーへ' }).click()
+    await expect(page.getByAltText('図')).toBeInViewport()
+    expect(page.context().pages()).toHaveLength(1)
+  })
+
+  test('見出しを付けたURLを直接開くと、その位置を表示する', async ({ page, workspace }) => {
+    const session = await workspace.open('github.md')
+
+    await page.goto(`${session.url}#重複-1`)
+
+    await expect(page.getByRole('heading', { name: '重複' }).nth(1)).toBeInViewport()
+    await expect(page.getByRole('heading', { name: 'GitHub記法' })).not.toBeInViewport()
+  })
+
+  test('ページ内リンクで移動し、「戻る」で戻る', async ({ page, workspace }) => {
+    await page.setViewportSize({ width: 1000, height: 300 })
+    await page.goto((await workspace.open('github.md')).url)
+    const top = page.getByRole('heading', { name: 'GitHub記法' })
+    const link = page.getByRole('link', { name: '折りたたみの中' })
+    const target = page.getByRole('heading', { name: '折りたたみの中の見出し' })
+    await expect(target).toBeHidden()
+
+    await link.click()
+    await expect(target).toBeInViewport()
+
+    await page.goBack()
+    await expect(top).toBeInViewport()
+    await page.goForward()
+    await expect(target).toBeInViewport()
+
+    // URLが変わらない、2回目の同じリンク。
+    await page.evaluate(() => scrollTo(0, 0))
+    await expect(top).toBeInViewport()
+    await link.click()
+    await expect(target).toBeInViewport()
+  })
+
+  test('脚注と本文を往復する', async ({ page, workspace }) => {
+    await page.setViewportSize({ width: 1000, height: 300 })
+    await page.goto((await workspace.open('github.md')).url)
+    const reference = page.getByRole('link', { name: '[2]' })
+    const note = page.getByRole('listitem').filter({ hasText: '名前を付けた脚注です' })
+
+    await reference.click()
+    await expect(note).toBeInViewport()
+    await expect(reference).not.toBeInViewport()
+
+    // 移動した先から、キーボードで続けて戻れる。
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await expect(reference).toBeInViewport()
+    await expect(note).not.toBeInViewport()
+  })
+
   test('存在しない文書は、その旨を表示し、「戻る」で戻れる', async ({ page, workspace }) => {
     await page.goto((await workspace.open('links.md')).url)
 

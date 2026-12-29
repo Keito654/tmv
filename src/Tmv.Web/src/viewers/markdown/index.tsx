@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import type { Viewer, ViewerProps } from '..'
 import { convertAlerts } from './alerts'
+import { linkHeadings } from './headings'
 import './markdown.css'
 import { resolveReferences } from './resolveReferences'
 import { sanitize } from './sanitize'
@@ -13,6 +14,7 @@ function MarkdownView({ source, references }: ViewerProps) {
     // 画像の読み込みは画面に入れた時点で始まるので、URLはその前に直す。
     const body = sanitize(toHtml(source))
     resolveReferences(body, references)
+    linkHeadings(body)
     convertAlerts(body)
     article.current!.replaceChildren(body)
   }, [source, references])
