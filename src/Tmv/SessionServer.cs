@@ -15,8 +15,10 @@ internal sealed class SessionServer : IAsyncDisposable
         "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; "
         + "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+    // 外部と通信してよいのは本文の画像だけなので、https: を許可しない。許可すると、FirefoxとWebKitでは
+    // 要素の referrerpolicy が応答ヘッダーより優先され、tmvのURLの一部か全部が相手に伝わる。
     private const string ActiveFileCsp =
-        "sandbox; default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; "
+        "sandbox; default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
         + "font-src 'self' data:; media-src 'self'; base-uri 'none'; form-action 'none'";
 
     private readonly WebApplication app;
