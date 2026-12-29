@@ -112,6 +112,33 @@ describe('地の文に書いたタグ名は、後ろの本文を巻き込まな�
     expect(show(source).textContent.trim()).toBe(expected)
   })
 
+  test.each([
+    ['ヒアドキュメント', '<pre>\ncat <<EOF >config.yml\nname: test\nEOF\n</pre>\n\n後', 'cat <config.yml\nname: test\nEOF\n\n後'],
+    ['ヒアドキュメントとタグ名', '<pre>\ncat <<EOF >title\nEOF\n</pre>\n\n後', 'cat <title\nEOF\n\n後'],
+    ['山括弧で囲んだタグ', '<p>\ntmv <<u>file</u>> <<font color="red">USER</font>>\n</p>', 'tmv <file> <USER>'],
+    ['外したタグの前後', '<div>\n<<x>svg>中 <scr<x>ipt>後\n</div>\n\n末', '<svg>中 ipt>後\n\n末'],
+    ['終わりのない引用符', '<div title="x>中\n</div>\n\n後', '<div title="x>中\n\n後'],
+    ['終わりのないコメント', '<div>\n<!-- 中\n\n後', '<!-- 中\n後'],
+    ['--!> で閉じたコメント', '<!-- x --!> 中 <svg> --> 後', '中  --> 後'],
+    ['CDATA', '<![CDATA[ 中 <b>x</b> ]]> 後', 'x ]]> 後'],
+    ['文書型宣言', '前 <!DOCTYPE html> 中 <!doctype html> 後', '前  中 <!doctype html> 後'],
+    ['処理命令', '前 <?php x ?> 中 <?= $x > 3 ?> 後', '前  中 <?= $x > 3 ?> 後'],
+    ['is属性', '<p is="x-y">前</p>\n\n後', '前\n後'],
+  ])('消えない: %s', (_, source, expected) => {
+    expect(show(source).textContent.trim()).toBe(expected)
+  })
+
+  test.each([
+    ['見出し', '## \\<Button> の使い方 <!-- omit in toc -->', 'h2', '<Button> の使い方'],
+    ['見出しのタグ名', '## <title> の書き方 <!-- omit in toc -->', 'h2', '<title> の書き方'],
+    ['段落', 'x&lt;y のとき真。<!-- 例を足す -->', 'p', 'x<y のとき真。'],
+    ['項目', '- List&lt;String&gt; を返す <!-- 要確認 -->', 'li', 'List<String> を返す'],
+    ['表', '| Array&lt;T&gt; <!-- 注 --> |\n|---|', 'th', 'Array<T>'],
+    ['pre', '<pre>\n<!-- 例 -->\n&lt;a&gt;\n</pre>', 'pre', '<a>'],
+  ])('文字としての「<x」とコメントが同じ要素にあっても消えない: %s', (_, source, selector, expected) => {
+    expect(texts(show(source), selector).map((text) => text.trim())).toEqual([expected])
+  })
+
   test('属性の値は変えない', () => {
     const article = show('<img src="a.png" alt="<title> List<String> a > <svg>">\n\n![<style> <svg>](a.png)')
     expect(attributes(article, 'img', 'alt')).toEqual(['<title> List<String> a > <svg>', '<style> <svg>'])
