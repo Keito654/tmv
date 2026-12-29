@@ -1,8 +1,7 @@
 import { expect, test as base } from '@playwright/test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { findTmv, isRunning, type Result, run, tmvPath } from './processes.ts'
+import { createTemporaryFolder, findTmv, isRunning, type Result, run, tmvPath } from './processes.ts'
 
 export { expect }
 
@@ -15,7 +14,7 @@ export interface Session {
 
 /** 試験ごとの一時フォルダー。ここの文書を開いたtmvは、試験の終わりに必ず止める。 */
 export class Workspace {
-  readonly folder = realpathSync.native(mkdtempSync(path.join(tmpdir(), workspacePrefix)))
+  readonly folder = createTemporaryFolder(workspacePrefix)
   readonly #pids = new Set<number>()
 
   write(name: string, content: string | Buffer): string {

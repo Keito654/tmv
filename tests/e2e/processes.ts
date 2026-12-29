@@ -1,4 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
+import { mkdtempSync, realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 export const isWindows = process.platform === 'win32'
@@ -28,6 +30,11 @@ export function run(
     child.on('error', reject)
     child.on('close', (code) => resolve({ code, stdout, stderr }))
   })
+}
+
+/** Windowsの一時フォルダーは短い名前で返ることがあり、tmvが展開したパスと一致しないので、先に展開する。 */
+export function createTemporaryFolder(prefix: string): string {
+  return realpathSync.native(mkdtempSync(path.join(tmpdir(), prefix)))
 }
 
 /** コマンドラインに `text` を含む tmv のプロセス。 */

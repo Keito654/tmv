@@ -12,10 +12,10 @@
  *   Windows  Win32_PerfFormattedData_PerfProc_Process の WorkingSetPrivate
  */
 import { execFileSync, spawn } from 'node:child_process'
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { availableParallelism, tmpdir } from 'node:os'
+import { appendFileSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import path from 'node:path'
-import { findTmv, isWindows, tmvPath } from './processes.ts'
+import { createTemporaryFolder, findTmv, isWindows, tmvPath } from './processes.ts'
 
 const MB = 1024 * 1024
 const limits = { binary: 15 * MB, memory: 20 * MB, startupMs: 50 }
@@ -112,7 +112,7 @@ const milliseconds = (value: number) => `${value.toFixed(1)} ms`
 const spread = (values: number[], format: (value: number) => string) =>
   `${format(median(values))}（${format(Math.min(...values))}〜${format(Math.max(...values))}）`
 
-const folder = mkdtempSync(path.join(tmpdir(), 'tmv-measure-'))
+const folder = createTemporaryFolder('tmv-measure-')
 try {
   const document = path.join(folder, 'sample.md')
   const content = sampleDocument()
