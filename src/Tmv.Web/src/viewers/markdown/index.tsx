@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import type { Viewer, ViewerProps } from '..'
 import { convertAlerts } from './alerts'
+import { renderCodeBlocks } from './codeBlocks'
 import { linkHeadings } from './headings'
 import './markdown.css'
 import { resolveReferences } from './resolveReferences'
@@ -16,6 +17,7 @@ function MarkdownView({ source, references }: ViewerProps) {
     resolveReferences(body, references)
     linkHeadings(body)
     convertAlerts(body)
+    renderCodeBlocks(body)
     article.current!.replaceChildren(body)
   }, [source, references])
 

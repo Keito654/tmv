@@ -1,0 +1,82 @@
+/* highlight.jsの分類に、GitHubのコードの配色を割り当てる。対応は highlight.js/styles/github.css と同じ。 */
+.hljs-doctag,
+.hljs-keyword,
+.hljs-meta .hljs-keyword,
+.hljs-template-tag,
+.hljs-template-variable,
+.hljs-type,
+.hljs-variable.language_ {
+  color: light-dark(#cf222e, #ff7b72);
+}
+
+.hljs-title {
+  color: light-dark(#6639ba, #d2a8ff);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-literal,
+.hljs-meta,
+.hljs-number,
+.hljs-operator,
+.hljs-variable,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: light-dark(#0550ae, #79c0ff);
+}
+
+.hljs-regexp,
+.hljs-string,
+.hljs-meta .hljs-string {
+  color: light-dark(#0a3069, #a5d6ff);
+}
+
+.hljs-built_in,
+.hljs-symbol {
+  color: light-dark(#953800, #ffa657);
+}
+
+.hljs-comment,
+.hljs-code,
+.hljs-formula {
+  color: light-dark(#59636e, #9198a1);
+}
+
+.hljs-name,
+.hljs-quote,
+.hljs-selector-tag,
+.hljs-selector-pseudo {
+  color: light-dark(#0550ae, #7ee787);
+}
+
+.hljs-subst {
+  color: var(--text);
+}
+
+.hljs-section {
+  color: light-dark(#0550ae, #1f6feb);
+  font-weight: bold;
+}
+
+.hljs-bullet {
+  color: light-dark(#3b2300, #f2cc60);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: bold;
+}
+
+.hljs-addition {
+  background: light-dark(#dafbe1, #033a16);
+  color: light-dark(#116329, #aff5b4);
+}
+
+.hljs-deletion {
+  background: light-dark(#ffebe9, #67060c);
+  color: light-dark(#82071e, #ffdcd7);
+}

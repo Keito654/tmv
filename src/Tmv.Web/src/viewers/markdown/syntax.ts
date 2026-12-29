@@ -8,6 +8,7 @@ const markdown = createMarkdownIt({ html: true, linkify: true })
   .use(strikethrough)
   .use(bareUrls)
   .use(footnotes)
+  .use(codeBlocks)
 markdown.validateLink = () => true
 
 export const toHtml = (source: string): string => markdown.render(source)
@@ -112,4 +113,13 @@ function footnotes(markdown: MarkdownIt) {
       return ` <a href="#fnref-${reference}" data-footnote-backref aria-label="本文の${reference}に戻る">${label}</a>`
     },
   } satisfies MarkdownIt['renderer']['rules'])
+}
+
+/** 言語名を `<pre lang>` で渡す。`ts:src/a.ts` や `rust,ignore` に続く情報は、GitHubと同じく言語名に含めない。 */
+function codeBlocks({ renderer, utils }: MarkdownIt) {
+  renderer.rules.fence = (tokens, index) => {
+    const { info, content } = tokens[index]!
+    const language = /^[^\s:,]*/.exec(utils.unescapeAll(info).trim())![0]
+    return `<pre lang="${utils.escapeHtml(language)}"><code>${utils.escapeHtml(content)}</code></pre>\n`
+  }
 }
