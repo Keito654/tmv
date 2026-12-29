@@ -123,6 +123,52 @@ test.describe('リンク', () => {
     await expect(target).toBeInViewport()
   })
 
+  test('前の移動の `scrollend` が遅れて届いても、利用者が動かした位置を保つ', async ({ page, workspace }) => {
+    const session = await workspace.open('github.md')
+    await page.goto(`${session.url}#重複-1`)
+    await expect(page.getByRole('heading', { name: '重複' }).nth(1)).toBeInViewport()
+
+    // WebKitは、`scroll` より先に届けることがある。
+    await page.evaluate(() => {
+      scrollTo(0, 0)
+      dispatchEvent(new Event('scrollend'))
+    })
+
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+  })
+
+  test('画像を読み込む前に移った位置を、読み込んだ後も保つ', async ({ page, workspace }) => {
+    workspace.write('高い.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="900"/>')
+    const images = Array.from({ length: 3 }, (_, i) => `![図${i}](高い.svg)\n`).join('\n')
+    const file = workspace.write('a.md', `# 文書A\n\n<div>\n\n${images}\n</div>\n\n## 節\n\n[次へ](b.md)\n\n${images}`)
+    workspace.write('b.md', '# 文書B\n')
+    await page.route('**/file/**', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await route.continue()
+    })
+    const session = await workspace.open(file)
+    const heading = page.getByRole('heading', { name: '節' })
+    const top = () => heading.evaluate((element) => Math.round(element.getBoundingClientRect().top))
+    const loaded = () => expect(page.getByAltText('図2').last()).toHaveJSProperty('naturalHeight', 900)
+
+    await page.goto(`${session.url}#節`)
+    await loaded()
+    await expect.poll(top).toBe(16)
+
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          addEventListener('scrollend', resolve, { once: true })
+          scrollBy(0, -200)
+        }),
+    )
+    await page.getByRole('link', { name: '次へ' }).click()
+    await expect(page.getByRole('heading', { name: '文書B' })).toBeVisible()
+    await page.goBack()
+    await loaded()
+    await expect.poll(top).toBe(216)
+  })
+
   test('脚注と本文を往復する', async ({ page, workspace }) => {
     await page.setViewportSize({ width: 1000, height: 300 })
     await page.goto((await workspace.open('github.md')).url)
