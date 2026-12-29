@@ -32,6 +32,8 @@ export async function draw(source: string): Promise<SVGSVGElement> {
   drawing.ariaLabel = '図'
   drawing.ariaRoleDescription = null
   drawing.removeAttribute('style')
+  // `sankey` の帯は、下にある色と掛け合わせて描かれる。暗い地の色と掛けて消えないように、図の中だけで重ねる。
+  drawing.style.isolation = 'isolate'
   if (config.theme) {
     // 作者が配色を選んだ図は、画面の明暗によらず、その配色に合う地の色に置く。
     drawing.style.colorScheme = config.theme.includes('dark') ? 'dark' : 'light'

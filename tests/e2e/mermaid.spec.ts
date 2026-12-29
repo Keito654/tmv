@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './test.ts'
 
 const flowchart = (...lines: string[]) => ['```mermaid', 'flowchart LR', ...lines, '```'].join('\n')
@@ -42,6 +42,28 @@ test('画面の明暗を変えると、描いた後の図の色も変わる', as
 
   await page.evaluate(() => (document.documentElement.style.colorScheme = 'light'))
   await expect(box).toHaveCSS('fill', 'rgb(240, 241, 254)')
+})
+
+test('暗い画面でも、下の色と掛け合わせて描く帯が見える', async ({ page, workspace }) => {
+  const file = workspace.write('a.md', '```mermaid\nsankey\nA,B,10\n```\n')
+  await page.goto((await workspace.open(file)).url)
+  await page.evaluate(() => (document.documentElement.style.colorScheme = 'dark'))
+
+  /** 図の中央にある帯の明るさ。地の色は23。 */
+  const brightness = async (drawing: Locator) => {
+    const screenshot = (await drawing.screenshot()).toString('base64')
+    return page.evaluate(async (png) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${png}`
+      await image.decode()
+      const context = new OffscreenCanvas(1, 1).getContext('2d')!
+      context.drawImage(image, -image.width / 2, -image.height / 2)
+      return Math.max(...context.getImageData(0, 0, 1, 1).data.slice(0, 3))
+    }, screenshot)
+  }
+  expect(await brightness(page.locator('.diagram svg'))).toBeGreaterThan(70)
+  await page.getByRole('button', { name: '図を拡大' }).click()
+  expect(await brightness(page.getByRole('dialog').locator('svg'))).toBeGreaterThan(70)
 })
 
 test('図を描く前に移った位置を、描いた後も保つ', async ({ page, workspace }) => {
