@@ -133,12 +133,12 @@ export function keepPosition(content: HTMLElement): void {
 /** 画面の中で始まる最初の要素を、目印にする。画面の上端をまたぐ画像や図は、後から高さが変わる。 */
 function currentPosition(element: Element, path: number[] = []): Position {
   let position = { path, top: element.getBoundingClientRect().top }
-  // 図の中の要素は、描画が終わるまで存在しない。
-  if (position.top >= 0 || element instanceof SVGElement) return position
+  // 1 px未満は、測るときの誤差。図の中の要素は、描画が終わるまで存在しない。
+  if (position.top > -1 || element instanceof SVGElement) return position
   for (const [index, child] of Array.from(element.children).entries()) {
     if (child.getBoundingClientRect().bottom <= 0 || !child.checkVisibility()) continue
     position = currentPosition(child, [...path, index])
-    if (position.top >= 0) break
+    if (position.top > -1) break
   }
   return position
 }
