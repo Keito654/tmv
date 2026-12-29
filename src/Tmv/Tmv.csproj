@@ -21,8 +21,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 既定では、CPUのキャッシュが大きいほどGCを先送りし、再読み込みのたびにメモリが増える。 -->
-    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="4194304" />
+    <!--
+      既定では、CPUのキャッシュが大きいほどGCを先送りし、再読み込みのたびにメモリが増える。
+      小さくするほど、起動の間のGCが増えて遅くなる。
+    -->
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="2097152" />
     <InternalsVisibleTo Include="Tmv.Tests" />
   </ItemGroup>
 
