@@ -1,5 +1,5 @@
-# `v1.2.3` の形のタグをpushすると、3つのOSでビルドして確かめ、GitHub Releasesに公開する。
-# PRでは、公開の直前までの同じ処理を動かす。
+# `v1.2.3` の形のタグをpushすると、3つのOSでビルドして確かめ、CIの試験もすべて通れば、GitHub Releasesに公開する。
+# PRでは、公開の直前までの同じ処理を動かす。CIの試験は、ci.yml がPRで動かす。
 name: リリース
 
 on:
@@ -20,6 +20,11 @@ env:
   RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('v0.0.0-pr.{0}', github.event.number) }}
 
 jobs:
+  ci:
+    name: CI
+    if: ${{ github.event_name == 'push' }}
+    uses: ./.github/workflows/ci.yml
+
   build:
     name: 配布物 (${{ matrix.os }})
     strategy:
@@ -82,7 +87,7 @@ jobs:
   publish:
     name: 公開
     if: ${{ github.event_name == 'push' }}
-    needs: checksums
+    needs: [ci, checksums]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
