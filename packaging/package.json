@@ -1,0 +1,12 @@
+{
+  "name": "tmv-packaging",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "tsc && node --test"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}

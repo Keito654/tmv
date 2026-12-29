@@ -1,3 +1,4 @@
 packages:
+  - packaging
   - src/Tmv.Web
   - tests/e2e
