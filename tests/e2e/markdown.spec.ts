@@ -2,6 +2,39 @@ import { expect, test } from './test.ts'
 
 test.beforeEach(({ workspace }) => workspace.copySamples())
 
+test('見本を表示し、本文の外部画像のほかは外部と通信しない', async ({ context, page, workspace }) => {
+  const external: string[] = []
+  const problems: string[] = []
+  await context.route(
+    ({ hostname }) => hostname !== '127.0.0.1',
+    (route) => {
+      external.push(route.request().url())
+      return route.abort()
+    },
+  )
+  page.on('pageerror', (error) => problems.push(error.message))
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) problems.push(message.text())
+  })
+
+  for (const [file, heading] of [
+    ['basic.md', '基本記法'],
+    ['github.md', 'GitHub記法'],
+    ['alerts.md', 'GitHub Alerts'],
+    ['code.md', 'コード'],
+    ['html.md', '生HTML'],
+    ['links.md', 'リンク'],
+  ] as const) {
+    const session = await workspace.open(file)
+    await page.goto(session.url, { waitUntil: 'networkidle' })
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
+    await expect(page).toHaveTitle(file)
+  }
+
+  expect(external).toEqual(['https://img.example.com/badge.svg'])
+  expect(problems).toEqual([])
+})
+
 test('OSの設定に合わせて、明暗を切り替える', async ({ page, workspace }) => {
   const session = await workspace.open('basic.md')
   await page.emulateMedia({ colorScheme: 'light' })
