@@ -5,7 +5,7 @@ import { createTemporaryFolder, findTmv, isRunning, type Result, run, tmvPath } 
 
 export { expect }
 
-export const workspacePrefix = 'tmv-e2e-'
+export const workspacePrefix = process.env.TMV_E2E_PREFIX!
 
 export interface Session {
   url: string
