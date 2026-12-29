@@ -1,0 +1,33 @@
+import { createElement, render } from 'preact'
+import { afterEach } from 'vitest'
+import { referencesFrom } from '../src/references'
+import { sessionPage } from '../src/sessionPage'
+import '../src/styles.css'
+import { viewerFor } from '../src/viewers'
+
+let container: HTMLElement | undefined
+
+/** Markdownを画面と同じビューアーで描画し、本文の要素を返す。 */
+export function show(source: string, path = '/docs/a.md'): HTMLElement {
+  clear()
+  container = document.body.appendChild(document.createElement('main'))
+  const page = sessionPage(new URL(`http://127.0.0.1:1234/token/view${path}`))
+  const { View } = viewerFor(page.fileName)
+  render(createElement(View, { source, references: referencesFrom(page) }), container)
+  return container.querySelector('article')!
+}
+
+function clear() {
+  if (!container) return
+  render(null, container)
+  container.remove()
+  container = undefined
+}
+
+afterEach(clear)
+
+export const texts = (root: ParentNode, selector: string): string[] =>
+  Array.from(root.querySelectorAll(selector), (element) => element.textContent)
+
+export const attributes = (root: ParentNode, selector: string, name: string): (string | null)[] =>
+  Array.from(root.querySelectorAll(selector), (element) => element.getAttribute(name))

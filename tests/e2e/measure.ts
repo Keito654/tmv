@@ -91,8 +91,9 @@ async function measureStartup(document: string): Promise<number> {
 async function openLikePage(document: string, size: number): Promise<WebSocket> {
   const url = await start(document)
   const html = await get(url)
-  const script = /<script[^>]* src="([^"]+)"/.exec(html)![1]!
-  await get(new URL(script, url).href)
+  const assets = [...html.matchAll(/ (?:src|href)="([^"]+\/assets\/[^"]+)"/g)].map(([, asset]) => new URL(asset!, url).href)
+  if (assets.length === 0) throw new Error('画面のHTMLに資産の参照がない')
+  await Promise.all(assets.map(get))
   const text = await get(url.replace('/view/', '/doc/'))
   if (Buffer.byteLength(text) !== size) throw new Error('文書の大きさが違う')
 

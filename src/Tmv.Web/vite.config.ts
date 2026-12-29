@@ -57,6 +57,8 @@ export default defineConfig({
   plugins: [gzipAssets, listBundledFiles],
   build: {
     target: 'es2024',
+    // light-dark() をそのまま残せる版にする。
+    cssTarget: ['chrome123', 'firefox120', 'safari17.5'],
     assetsDir: '',
     modulePreload: { polyfill: false },
   },

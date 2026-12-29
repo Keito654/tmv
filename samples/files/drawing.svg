@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" width="240" height="60" onload="run()">
+  <title>SVGの見本</title>
+  <script>
+    function run() {
+      document.querySelector('text').textContent = 'スクリプトが動きました。'
+    }
+    run()
+  </script>
+  <rect width="240" height="60" fill="#ddf4ff"/>
+  <text x="12" y="36" font-size="14">スクリプトは動きません。</text>
+</svg>

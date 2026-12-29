@@ -1,0 +1,210 @@
+import { expect, test } from './test.ts'
+
+test.beforeEach(({ workspace }) => workspace.copySamples())
+
+test('見本を表示し、本文の外部画像のほかは外部と通信しない', async ({ context, page, workspace }) => {
+  const external: string[] = []
+  const problems: string[] = []
+  await context.route(
+    ({ hostname }) => hostname !== '127.0.0.1',
+    (route) => {
+      external.push(route.request().url())
+      return route.abort()
+    },
+  )
+  page.on('pageerror', (error) => problems.push(error.message))
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) problems.push(message.text())
+  })
+
+  for (const [file, heading] of [
+    ['basic.md', '基本記法'],
+    ['github.md', 'GitHub記法'],
+    ['alerts.md', 'GitHub Alerts'],
+    ['code.md', 'コード'],
+    ['html.md', '生HTML'],
+    ['links.md', 'リンク'],
+  ] as const) {
+    const session = await workspace.open(file)
+    await page.goto(session.url, { waitUntil: 'networkidle' })
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
+    await expect(page).toHaveTitle(file)
+  }
+
+  expect(external).toEqual(['https://img.example.com/badge.svg'])
+  expect(problems).toEqual([])
+})
+
+test('OSの設定に合わせて、明暗を切り替える', async ({ page, workspace }) => {
+  const session = await workspace.open('basic.md')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto(session.url)
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(page.getByRole('article')).toHaveCSS('color', 'rgb(31, 35, 40)')
+
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(13, 17, 23)')
+  await expect(page.getByRole('article')).toHaveCSS('color', 'rgb(240, 246, 252)')
+})
+
+test('ローカルの画像を、相対パス、../、絶対パスで表示する', { tag: '@all-os' }, async ({ page, workspace }) => {
+  const absolute = `${workspace.folder.replaceAll('\\', '/')}/images/square.png`
+  const file = workspace.write('下/画像.md', `![相対](../images/figure.svg)\n\n![絶対](<${absolute}>)\n\n<img src="絵 1.svg" alt="HTML">\n`)
+  workspace.write('下/絵 1.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="7" height="7"/>')
+
+  await page.goto((await workspace.open(file)).url)
+
+  await expect(page.getByAltText('相対')).toHaveJSProperty('naturalWidth', 200)
+  await expect(page.getByAltText('絶対')).toHaveJSProperty('naturalWidth', 96)
+  await expect(page.getByAltText('HTML')).toHaveJSProperty('naturalWidth', 7)
+})
+
+test.describe('リンク', () => {
+  test('別の文書へ同じタブで移り、「戻る」で読んでいた位置に戻る', { tag: '@all-os' }, async ({ page, workspace }) => {
+    const filler = (name: string) => Array.from({ length: 80 }, (_, i) => `${name}の段落 ${i}\n`).join('\n')
+    workspace.write('a.md', `![図](images/figure.svg)\n\n${filler('前')}\n[次へ](別のフォルダー/b.md#目的の節)\n\n${filler('後')}`)
+    workspace.write('別のフォルダー/b.md', `# 文書B\n\n${filler('B')}\n## 目的の節\n\n[上のフォルダーへ](../a.md)\n\n${filler('C')}`)
+    await page.goto((await workspace.open('a.md')).url)
+    const link = page.getByRole('link', { name: '次へ' })
+    const top = () => link.evaluate((element) => element.getBoundingClientRect().top)
+    await link.evaluate(
+      (element) =>
+        new Promise((resolve) => {
+          addEventListener('scrollend', resolve, { once: true })
+          element.scrollIntoView({ block: 'center' })
+        }),
+    )
+    const before = await top()
+
+    await link.click()
+    await expect(page.getByRole('heading', { name: '目的の節' })).toBeInViewport()
+    await expect(page.getByRole('heading', { name: '文書B' })).not.toBeInViewport()
+
+    await page.goBack()
+    await expect(page.getByAltText('図')).toHaveJSProperty('complete', true)
+    await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThan(2)
+
+    await page.goForward()
+    await expect(page.getByRole('heading', { name: '目的の節' })).toBeInViewport()
+    await page.getByRole('link', { name: '上のフォルダーへ' }).click()
+    await expect(page.getByAltText('図')).toBeInViewport()
+    expect(page.context().pages()).toHaveLength(1)
+  })
+
+  test('見出しを付けたURLを直接開くと、その位置を表示する', async ({ page, workspace }) => {
+    const session = await workspace.open('github.md')
+
+    await page.goto(`${session.url}#重複-1`)
+
+    await expect(page.getByRole('heading', { name: '重複' }).nth(1)).toBeInViewport()
+    await expect(page.getByRole('heading', { name: 'GitHub記法' })).not.toBeInViewport()
+  })
+
+  test('ページ内リンクで移動し、「戻る」で戻る', async ({ page, workspace }) => {
+    await page.setViewportSize({ width: 1000, height: 300 })
+    await page.goto((await workspace.open('github.md')).url)
+    const top = page.getByRole('heading', { name: 'GitHub記法' })
+    const link = page.getByRole('link', { name: '折りたたみの中' })
+    const target = page.getByRole('heading', { name: '折りたたみの中の見出し' })
+    await expect(target).toBeHidden()
+
+    await link.click()
+    await expect(target).toBeInViewport()
+
+    await page.goBack()
+    await expect(top).toBeInViewport()
+    await page.goForward()
+    await expect(target).toBeInViewport()
+
+    // URLが変わらない、2回目の同じリンク。
+    await page.evaluate(() => scrollTo(0, 0))
+    await expect(top).toBeInViewport()
+    await link.click()
+    await expect(target).toBeInViewport()
+  })
+
+  test('文字のない見出しがあっても、文書と「#」へのリンクは先頭から表示し、「戻る」で元の位置に戻る', async ({ page, workspace }) => {
+    const filler = Array.from({ length: 80 }, (_, i) => `段落 ${i}\n`).join('\n')
+    workspace.write('a.md', `# 文書\n\n${filler}\n## ![図](a.png)\n\n## 🎉\n\n## \n\n${filler}\n[先頭へ](#)\n`)
+    await page.goto((await workspace.open('a.md')).url)
+    const top = page.getByRole('heading', { name: '文書' })
+    const link = page.getByRole('link', { name: '先頭へ' })
+    await expect(top).toBeInViewport()
+
+    await link.scrollIntoViewIfNeeded()
+    await expect(top).not.toBeInViewport()
+    await link.click()
+    await expect(top).toBeInViewport()
+
+    // 「#」だけのリンクは、前後のURLの `location.hash` がどちらも空になる。
+    await page.goBack()
+    await expect(link).toBeInViewport()
+    await expect(top).not.toBeInViewport()
+    await page.goForward()
+    await expect(top).toBeInViewport()
+  })
+
+  test('脚注と本文を往復する', async ({ page, workspace }) => {
+    await page.setViewportSize({ width: 1000, height: 300 })
+    await page.goto((await workspace.open('github.md')).url)
+    const reference = page.getByRole('link', { name: '[2]' })
+    const note = page.getByRole('listitem').filter({ hasText: '名前を付けた脚注です' })
+
+    await reference.click()
+    await expect(note).toBeInViewport()
+    await expect(reference).not.toBeInViewport()
+
+    // 移動した先から、キーボードで続けて戻れる。
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await expect(reference).toBeInViewport()
+    await expect(note).not.toBeInViewport()
+  })
+
+  test('存在しない文書は、その旨を表示し、「戻る」で戻れる', async ({ page, workspace }) => {
+    await page.goto((await workspace.open('links.md')).url)
+
+    await page.getByRole('link', { name: '存在しない文書' }).click()
+    await expect(page.getByRole('alert')).toContainText('ファイルが見つかりません')
+    await expect(page.getByRole('alert')).toContainText('ない文書.md')
+
+    await page.goBack()
+    await expect(page.getByRole('heading', { name: 'リンク', level: 1 })).toBeVisible()
+  })
+
+  test('Markdown以外のファイルを新しいタブで開き、HTMLとSVGのスクリプトは実行しない', async ({ page, workspace }) => {
+    await page.goto((await workspace.open('links.md')).url)
+    const open = async (name: string) => {
+      const popup = page.waitForEvent('popup')
+      await page.getByRole('link', { name, exact: true }).click()
+      const tab = await popup
+      await tab.waitForLoadState()
+      expect(await tab.evaluate(() => window.opener)).toBeNull()
+      return tab
+    }
+
+    await expect((await open('テキスト')).locator('body')).toHaveText('テキストファイルの見本です。')
+    await expect((await open('存在しないファイル')).locator('body')).toContainText('ファイルが見つかりません')
+
+    const html = await open('HTML')
+    await expect(html.locator('p')).toHaveText('スクリプトは動きません。')
+    await expect(html).toHaveTitle('HTMLの見本')
+    await expect((await open('SVG')).locator('text')).toHaveText('スクリプトは動きません。')
+
+    await expect(page.getByRole('heading', { name: 'リンク', level: 1 })).toBeVisible()
+  })
+})
+
+test('本文のHTMLは、スクリプトを実行せず、画面を覆わない', async ({ page, workspace }) => {
+  await page.goto((await workspace.open('html.md')).url)
+  await expect(page.getByText('画面を覆えない要素')).toBeVisible()
+  await expect(page.getByAltText('onerrorの画像')).toHaveJSProperty('complete', true)
+
+  await page.getByText('画面を覆えない要素').click()
+  await page.getByText('スクリプトのリンク').click()
+
+  await expect(page).toHaveTitle('html.md')
+  await expect(page.getByText('画面を覆えない要素')).toHaveCSS('position', 'static')
+  await expect(page.getByRole('heading', { name: '使えるHTML' })).toBeVisible()
+  await expect(page.locator('iframe, form, button')).toHaveCount(0)
+})
