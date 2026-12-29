@@ -24,8 +24,9 @@ internal static class Terminal
 
         if (redirected)
         {
-            using var writer = new StreamWriter(openStream(), CodePage);
-            writer.WriteLine(text);
+            // StreamWriterはUTF-8のときに先頭へBOMを付け、取り込んだURLを壊す。
+            using var stream = openStream();
+            stream.Write(CodePage.GetBytes(text + Environment.NewLine));
             return;
         }
 
