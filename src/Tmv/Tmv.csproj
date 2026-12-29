@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>tmv</AssemblyName>
+    <RootNamespace>Tmv</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>0.1.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <StackTraceSupport>false</StackTraceSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+    <PublishDir>$(RepoRoot)artifacts/tmv/</PublishDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 既定では、CPUのキャッシュが大きいほどGCを先送りし、再読み込みのたびにメモリが増える。 -->
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="4194304" />
+    <InternalsVisibleTo Include="Tmv.Tests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <WebRoot>$(RepoRoot)src/Tmv.Web/</WebRoot>
+    <WebDist>$(WebRoot)dist/</WebDist>
+    <WebInstallStamp>$(RepoRoot)node_modules/.tmv-install</WebInstallStamp>
+  </PropertyGroup>
+
+  <Target Name="InstallWeb"
+          Inputs="$(RepoRoot)pnpm-lock.yaml;$(RepoRoot)pnpm-workspace.yaml;$(WebRoot)package.json"
+          Outputs="$(WebInstallStamp)">
+    <Exec Command="pnpm install --frozen-lockfile" WorkingDirectory="$(RepoRoot)" />
+    <Touch Files="$(WebInstallStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <ItemGroup>
+    <WebInput Include="$(WebRoot)src/**/*;$(WebRoot)index.html;$(WebRoot)vite.config.ts;$(WebRoot)tsconfig.json;$(WebRoot)package.json;$(RepoRoot)pnpm-lock.yaml" />
+  </ItemGroup>
+
+  <Target Name="BuildWeb"
+          DependsOnTargets="InstallWeb"
+          Inputs="@(WebInput)"
+          Outputs="$(WebDist)index.html">
+    <Exec Command="pnpm run build" WorkingDirectory="$(WebRoot)" />
+  </Target>
+
+  <Target Name="EmbedWeb" BeforeTargets="AssignTargetPaths" DependsOnTargets="BuildWeb">
+    <ItemGroup>
+      <WebOutput Include="$(WebDist)*" />
+      <EmbeddedResource Include="@(WebOutput)" LogicalName="%(Filename)%(Extension)" WithCulture="false" />
+    </ItemGroup>
+  </Target>
+
+</Project>
