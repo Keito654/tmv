@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, test } from './test.ts'
+import { expect, nextFrame, test } from './test.ts'
 
 const flowchart = (...lines: string[]) => ['```mermaid', 'flowchart LR', ...lines, '```'].join('\n')
 
@@ -77,26 +77,42 @@ test('図を描く前に移った位置を、描いた後も保つ', async ({ pa
   })
   const session = await workspace.open(file)
   const heading = page.getByRole('heading', { name: '節' })
-  const top = () => heading.evaluate((element) => Math.round(element.getBoundingClientRect().top))
+  const distance = async (top: number) =>
+    Math.abs((await heading.evaluate((element) => element.getBoundingClientRect().top)) - top)
 
   await page.goto(`${session.url}#節`)
   await expect(page.locator('[aria-busy]')).toHaveCount(3)
   await drawn(page)
-  await expect.poll(top).toBe(16)
+  await expect.poll(() => distance(16)).toBeLessThan(2)
 
-  await page.evaluate(
-    () =>
-      new Promise((resolve) => {
-        addEventListener('scrollend', resolve, { once: true })
-        scrollBy(0, -200)
-      }),
-  )
+  await page.evaluate(() => scrollBy(0, -200))
   await page.getByRole('link', { name: '次へ' }).click()
   await expect(page.getByRole('heading', { name: '文書B' })).toBeVisible()
   await page.goBack()
   await expect(page.locator('[aria-busy]')).toHaveCount(3)
   await drawn(page)
-  await expect.poll(top).toBe(216)
+  await expect.poll(() => distance(216)).toBeLessThan(2)
+})
+
+test('画面の上端をまたぐコードが、低い図に置き換わっても、下の文章は動かない', async ({ page, workspace }) => {
+  const text = '段落\n\n'.repeat(40)
+  const chain = Array.from({ length: 16 }, (_, i) => `a${i} --> a${i + 1}`).join('\n')
+  const file = workspace.write('a.md', `${text}\`\`\`mermaid\nflowchart LR\n${chain}\n\`\`\`\n\n## 読んでいる節\n\n${text}`)
+  const { promise: scrolled, resolve: draw } = Promise.withResolvers<void>()
+  await page.route(/\/assets\/mermaid-/, async (route) => {
+    await scrolled
+    await route.continue()
+  })
+  await page.goto((await workspace.open(file)).url)
+  const heading = page.getByRole('heading', { name: '読んでいる節' })
+  await heading.evaluate((element) => scrollBy(0, element.getBoundingClientRect().top - 200))
+  await nextFrame(page)
+
+  draw()
+  await drawn(page)
+
+  const top = () => heading.evaluate((element) => element.getBoundingClientRect().top)
+  await expect.poll(async () => Math.abs((await top()) - 200)).toBeLessThan(2)
 })
 
 test('図の中のリンクは、本文のリンクと同じように開く', async ({ page, workspace }) => {

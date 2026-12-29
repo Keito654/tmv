@@ -1,4 +1,4 @@
-import { expect, test as base } from '@playwright/test'
+import { expect, type Page, test as base } from '@playwright/test'
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createTemporaryFolder, findTmv, isRunning, type Result, run, tmvPath } from './processes.ts'
@@ -70,3 +70,7 @@ export const pastLeaveGrace = 6_000
 export function expectToExit({ pid }: Session) {
   return expect.poll(() => isRunning(pid), { message: 'プロセスが終わる', timeout: exitTimeout }).toBe(false)
 }
+
+/** スクロールした結果が、ページに `scroll` として届くまで待つ。 */
+export const nextFrame = (page: Page) =>
+  page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))

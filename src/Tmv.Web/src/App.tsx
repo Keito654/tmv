@@ -35,7 +35,7 @@ export function App({ page }: { page: SessionPage }) {
   }, [page])
 
   useLayoutEffect(() => {
-    if (content.state === 'ready') keepPosition(main.current!.firstElementChild!)
+    if (content.state === 'ready') keepPosition(main.current!.querySelector('article')!)
   }, [content.state])
 
   return (
