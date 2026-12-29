@@ -54,7 +54,7 @@ internal static partial class SessionProcess
 
     /// <summary>
     /// Linuxの透過的ヒュージページは、わずかな書き込みにも2 MBを割り当てる。常に有効な環境では
-    /// メモリが約2倍になるので、セッションのプロセスでは使わない。設定は子に引き継がれるため、
+    /// メモリが2倍以上になるので、セッションのプロセスでは使わない。設定は子に引き継がれるため、
     /// ブラウザーに影響しないよう起動後に戻す。
     /// </summary>
     private static Process StartWithoutHugePages(ProcessStartInfo start)

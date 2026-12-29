@@ -39,7 +39,7 @@ export function createTemporaryFolder(prefix: string): string {
 
 /** コマンドラインに `text` を含む tmv のプロセス。 */
 export function findTmv(text: string): number[] {
-  const processes = isWindows ? listWindowsProcesses() : listUnixProcesses()
+  const processes = isWindows ? listWindowsProcesses("Name='tmv.exe'") : listUnixProcesses()
   return processes
     .filter(({ commandLine }) => /\btmv(\.exe)?"? /.test(commandLine) && commandLine.includes(text))
     .map(({ pid }) => pid)
@@ -54,7 +54,7 @@ export function isRunning(pid: number): boolean {
   }
 }
 
-interface ProcessInfo {
+export interface ProcessInfo {
   pid: number
   commandLine: string
 }
@@ -68,9 +68,10 @@ function listUnixProcesses(): ProcessInfo[] {
     })
 }
 
-function listWindowsProcesses(): ProcessInfo[] {
+/** @param filter WQLの条件 */
+export function listWindowsProcesses(filter: string): ProcessInfo[] {
   const query =
-    "Get-CimInstance Win32_Process -Filter \"Name='tmv.exe'\" | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }"
+    `Get-CimInstance Win32_Process -Filter "${filter}" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }`
   return execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', query], { encoding: 'utf8' })
     .split(/\r?\n/)
     .flatMap((line) => {
