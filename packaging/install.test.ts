@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
@@ -319,6 +319,28 @@ describe('install.sh', { skip: isWindows }, () => {
     assert.deepEqual(requests, [])
     assert.ok(!existsSync(path.join(sandbox, '.local')))
   })
+
+  const occupied: [name: string, occupy: (elsewhere: string) => void][] = [
+    ['フォルダー', () => mkdirSync(installed())],
+    ['フォルダーへのシンボリックリンク', (elsewhere) => symlinkSync(elsewhere, installed())],
+  ]
+  for (const [name, occupy] of occupied) {
+    test(`導入先の tmv が${name}なら、理由を示して何もしない`, async () => {
+      release = fakeRelease('1.0.0')
+      const elsewhere = path.join(sandbox, 'elsewhere')
+      mkdirSync(elsewhere)
+      mkdirSync(installFolder(), { recursive: true })
+      occupy(elsewhere)
+
+      const result = await install()
+
+      assert.notEqual(result.code, 0)
+      assertIncludes(result.stderr, `${installed()} がフォルダーなので、導入できません。`)
+      assert.ok(!result.stdout.includes('導入しました'))
+      assert.deepEqual(readdirSync(installFolder()), ['tmv'])
+      assert.deepEqual([...readdirSync(installed()), ...readdirSync(elsewhere)], [])
+    })
+  }
 
   describe('環境の判定', () => {
     /** `uname` などの答えを差し替えて導入する。 */

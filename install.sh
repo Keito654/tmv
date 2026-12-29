@@ -76,6 +76,9 @@ main() {
   detect_archive
   source=${TMV_DOWNLOAD_URL:-https://github.com/Keito654/tmv/releases/latest/download}
   folder=$HOME/.local/bin
+  # mv はフォルダーを置き換えず、その中にファイルを移してしまう。
+  [ ! -d "$folder/tmv" ] ||
+    fail "$folder/tmv がフォルダーなので、導入できません。移動するか、名前を変えてから、もう一度実行してください。"
 
   # 最後の置き換えを名前の変更だけで済ませるために、導入先と同じ場所で作業する。
   mkdir -p "$folder" || fail "$folder を作れませんでした。"
