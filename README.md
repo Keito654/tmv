@@ -28,4 +28,6 @@
 
 ## インストール
 
-`irm`, `curl`によるインストール
+```sh
+curl -fsSL https://raw.githubusercontent.com/Keito654/tmv/main/install.sh | sh
+```

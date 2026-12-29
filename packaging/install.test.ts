@@ -1,0 +1,342 @@
+/**
+ * 導入スクリプトを、READMEに書いたコマンドのまま、手元のHTTPサーバーに置いた偽のリリースに対して動かす。
+ * `dotnet publish src/Tmv -c Release` と `node packaging/pack.ts` で作った実物のアーカイブも使う。
+ */
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import path from 'node:path'
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
+import { createTemporaryFolder, findTmv, isRunning, isWindows, type Result, run } from '../tests/e2e/processes.ts'
+import { archiveName, pack, releaseFolder } from './pack.ts'
+
+const repository = path.join(import.meta.dirname, '..')
+const read = (name: string) => readFileSync(path.join(repository, name), 'utf8')
+const realVersion = process.env.TMV_VERSION ?? /<Version>(.*)<\/Version>/.exec(read('src/Tmv/Tmv.csproj'))![1]!
+
+type Handler = (response: ServerResponse) => void
+type Release = Record<string, Buffer | Handler>
+
+const requests: string[] = []
+let release: Release = {}
+const server = createServer(({ url }, response) => {
+  if (url === '/install.sh') {
+    // raw.githubusercontent.com が返すヘッダーと同じ。
+    response.setHeader('Content-Type', 'text/plain; charset=utf-8')
+    response.end(read(url))
+    return
+  }
+
+  const name = url!.replace('/release/', '')
+  requests.push(name)
+  const content = release[name]
+  if (typeof content === 'function') content(response)
+  else response.writeHead(content ? 200 : 404).end(content)
+})
+before(() => new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve)))
+after(() => server.close())
+const serverUrl = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+let sandbox: string
+beforeEach(() => {
+  // 空白と日本語を含むホームフォルダーでも動くことを、すべての試験で確かめる。
+  sandbox = createTemporaryFolder('tmv 導入 ')
+  requests.length = 0
+  release = {}
+})
+afterEach(() => {
+  for (const pid of findSessions()) process.kill(pid, 'SIGKILL')
+  rmSync(sandbox, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+})
+/** プロセスの一覧では日本語が化けるので、一時フォルダーの末尾の無作為な文字で探す。 */
+const findSessions = () => findTmv(sandbox.split(' ').at(-1)!)
+
+const installFolder = () => path.join(sandbox, '.local/bin')
+const installed = () => path.join(installFolder(), 'tmv')
+
+function writeScript(file: string, lines: string[]): void {
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 })
+}
+
+function releaseOf(archive: Buffer): Release {
+  const hash = createHash('sha256').update(archive).digest('hex')
+  return { [archiveName]: archive, SHA256SUMS: Buffer.from(`${'0'.repeat(64)}  another-file\n${hash}  ${archiveName}\n`) }
+}
+
+const realRelease = () => releaseOf(readFileSync(path.join(releaseFolder, archiveName)))
+
+/** `--version` に答えるだけのtmvのリリース。 */
+function fakeRelease(version: string, exitCode = 0): Release {
+  const contents = path.join(sandbox, 'fake', version)
+  writeScript(path.join(contents, 'tmv'), [`echo "tmv ${version}"`, `exit ${exitCode}`])
+  for (const name of ['LICENSE', 'THIRD-PARTY-NOTICES.txt']) writeFileSync(path.join(contents, name), '')
+  return releaseOf(readFileSync(pack(contents, contents)))
+}
+
+function environment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  return {
+    HOME: sandbox,
+    PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+    SHELL: '/bin/sh',
+    TMPDIR: sandbox,
+    TMV_DOWNLOAD_URL: `${serverUrl()}/release`,
+    ...overrides,
+  }
+}
+
+/** READMEに書いた1行のコマンド。取得先だけを手元のサーバーに替える。 */
+const readmeCommand = (start: string) =>
+  read('README.md')
+    .split('\n')
+    .find((line) => line.startsWith(start))!
+    .replace('https://raw.githubusercontent.com/Keito654/tmv/main', serverUrl())
+
+type Run = (command: string, overrides?: NodeJS.ProcessEnv) => Promise<Result>
+
+const sh: Run = (command, overrides) => run('/bin/sh', ['-c', command], { env: environment(overrides) })
+
+const shells: Record<string, Run> = { sh }
+const installCommand = () => readmeCommand('curl ')
+
+/** `expected` のどれかを含む。 */
+function assertIncludes(text: string, ...expected: string[]): void {
+  assert.ok(expected.some((candidate) => text.includes(candidate)), text)
+}
+
+const installedVersion = async () => (await run(installed(), ['--version'])).stdout.trim()
+
+/** 起動できるtmvだけがあり、作業用のファイルが残っていない。 */
+async function assertInstalled(version: string): Promise<void> {
+  assert.equal(await installedVersion(), `tmv ${version}`)
+  assert.deepEqual(readdirSync(installFolder()), ['tmv'])
+}
+
+const cutOff = (content: Buffer): Handler => (response) => {
+  response.writeHead(200, { 'Content-Length': content.length })
+  response.write(content.subarray(0, content.length / 2), () => response.destroy())
+}
+
+const failures: [name: string, broken: () => Release, ...messages: string[]][] = [
+  [
+    'チェックサムが一致しない',
+    () => ({ ...fakeRelease('2.0.0'), SHA256SUMS: fakeRelease('3.0.0').SHA256SUMS! }),
+    'チェックサムが一致しません',
+  ],
+  [
+    'チェックサムが載っていない',
+    () => ({ ...fakeRelease('2.0.0'), SHA256SUMS: Buffer.from(`${'0'.repeat(64)}  another-file\n`) }),
+    `SHA256SUMS に ${archiveName} がありません`,
+  ],
+  ['リリースがない', () => ({}), 'SHA256SUMS をダウンロードできませんでした'],
+  [
+    'アーカイブがない',
+    () => ({ SHA256SUMS: fakeRelease('2.0.0').SHA256SUMS! }),
+    `${archiveName} をダウンロードできませんでした`,
+  ],
+  [
+    'アーカイブの途中で通信が切れる',
+    () => {
+      const complete = fakeRelease('2.0.0')
+      return { ...complete, [archiveName]: cutOff(complete[archiveName] as Buffer) }
+    },
+    `${archiveName} をダウンロードできませんでした`,
+  ],
+  ['新しい版が起動しない', () => fakeRelease('2.0.0', 1), '起動できませんでした'],
+]
+
+for (const [shell, runIn] of Object.entries(shells)) {
+  async function installSuccessfully(from: Release, overrides?: NodeJS.ProcessEnv): Promise<Result> {
+    release = from
+    const result = await runIn(installCommand(), overrides)
+    assert.equal(result.code, 0, result.stderr)
+    assert.equal(result.stderr, '')
+    return result
+  }
+
+  describe(shell, { skip: isWindows }, () => {
+    test('実物のリリースを新しく導入する', async () => {
+      const result = await installSuccessfully(realRelease())
+
+      assertIncludes(result.stdout, `tmv ${realVersion} を ${installed()} に導入しました。`)
+      await assertInstalled(realVersion)
+    })
+
+    test('同じコマンドで更新する', async () => {
+      await installSuccessfully(fakeRelease('1.0.0'))
+      await installSuccessfully(fakeRelease('2.0.0'))
+
+      await assertInstalled('2.0.0')
+    })
+
+    test('開いているセッションを止めずに更新し、古い実行ファイルを後に残さない', async () => {
+      await installSuccessfully(realRelease())
+      const document = path.join(sandbox, 'a.md')
+      writeFileSync(document, '# 文書A\n')
+      const opened = await run(installed(), ['--no-open', document])
+      assert.equal(opened.code, 0, opened.stderr)
+      const [session] = findSessions()
+      assert.ok(session)
+
+      await installSuccessfully(fakeRelease('2.0.0'))
+
+      assert.equal(await installedVersion(), 'tmv 2.0.0')
+      const response = await fetch(opened.stdout.trim().replace('/view/', '/doc/'))
+      assert.equal(await response.text(), '# 文書A\n')
+
+      process.kill(session, 'SIGKILL')
+      while (isRunning(session)) await new Promise((resolve) => setTimeout(resolve, 20))
+      await installSuccessfully(fakeRelease('3.0.0'))
+      await assertInstalled('3.0.0')
+    })
+
+    for (const [name, broken, ...messages] of failures) {
+      test(`前の版を残して失敗する: ${name}`, async () => {
+        await installSuccessfully(fakeRelease('1.0.0'))
+        release = broken()
+
+        const result = await runIn(installCommand())
+
+        assert.notEqual(result.code, 0)
+        assertIncludes(result.stderr, ...messages)
+        assert.ok(!result.stdout.includes('導入しました'))
+        await assertInstalled('1.0.0')
+      })
+    }
+
+    test('PATHに含まれていれば、設定方法を案内しない', async () => {
+      const { stdout } = await installSuccessfully(fakeRelease('1.0.0'), {
+        PATH: `${environment().PATH}${path.delimiter}${installFolder()}`,
+      })
+
+      assert.ok(!stdout.includes('PATH'), stdout)
+    })
+  })
+}
+
+describe('install.sh', { skip: isWindows }, () => {
+  const install = (overrides?: NodeJS.ProcessEnv) => sh(installCommand(), overrides)
+  const findCommand = (name: string) =>
+    process.env.PATH!.split(':').map((folder) => path.join(folder, name)).find(existsSync)
+
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    test(`ダウンロード中に中断しても、前の版を残し、作業用のファイルを残さない: ${signal}`, async () => {
+      release = fakeRelease('1.0.0')
+      await install()
+      const next = fakeRelease('2.0.0')
+      let started = () => {}
+      const downloading = new Promise<void>((resolve) => (started = resolve))
+      release = {
+        ...next,
+        [archiveName]: (response) => {
+          response.writeHead(200, { 'Content-Length': 1000 })
+          response.write('x', started)
+        },
+      }
+
+      // 標準出力をパイプにして、外側のシェルが先に終わっても、後始末をするシェルの終わりまで待つ。
+      const child = spawn('/bin/sh', ['-c', installCommand()], {
+        env: environment(),
+        stdio: ['ignore', 'pipe', 'ignore'],
+        detached: true,
+      })
+      const closed = new Promise((resolve) => child.on('close', resolve))
+      child.stdout.resume()
+      await downloading
+      assert.equal(readdirSync(installFolder()).length, 2)
+      process.kill(-child.pid!, signal)
+      await closed
+
+      await assertInstalled('1.0.0')
+    })
+  }
+
+  test('スクリプトの途中で通信が切れたら、何も実行しない', async () => {
+    release = fakeRelease('1.0.0')
+    const script = read('install.sh').trimEnd()
+    const ends = [...script.matchAll(/\n/g)].map(({ index }) => index)
+
+    await Promise.all(
+      [...ends, script.length - 1].map((end) => {
+        const child = spawn('/bin/sh', { env: environment(), stdio: ['pipe', 'ignore', 'ignore'] })
+        child.stdin.on('error', () => {}).end(script.slice(0, end))
+        return new Promise((resolve) => child.on('close', resolve))
+      }),
+    )
+
+    assert.deepEqual(requests, [])
+    assert.ok(!existsSync(path.join(sandbox, '.local')))
+  })
+
+  describe('環境の判定', () => {
+    /** `uname` などの答えを差し替えて導入する。 */
+    async function installOn(system: string, machine: string, others: Record<string, string[]> = {}): Promise<Result> {
+      const commands = path.join(sandbox, 'commands')
+      writeScript(path.join(commands, 'uname'), [`[ "$1" = -s ] && echo '${system}' || echo '${machine}'`])
+      for (const [name, lines] of Object.entries(others)) writeScript(path.join(commands, name), lines)
+      return install({ PATH: `${commands}:${environment().PATH}` })
+    }
+
+    const musl = { ldd: ['echo "musl libc (x86_64)" >&2', 'exit 1'] }
+    const unsupported: [system: string, machine: string, others: Record<string, string[]>, message: string][] = [
+      ['Darwin', 'x86_64', { sysctl: ['exit 1'] }, 'Intel Macには対応していません'],
+      ['Linux', 'aarch64', {}, 'Linuxの aarch64 には対応していません'],
+      ['Linux', 'x86_64', musl, 'muslを使うLinuxには対応していません'],
+      ['FreeBSD', 'amd64', {}, 'FreeBSD には対応していません'],
+      ['MINGW64_NT-10.0-26100', 'x86_64', {}, 'WindowsではPowerShellで install.ps1 を使ってください'],
+    ]
+    for (const [system, machine, others, message] of unsupported) {
+      test(`対象外なら、理由を示して何もしない: ${message}`, async () => {
+        const result = await installOn(system, machine, others)
+
+        assert.notEqual(result.code, 0)
+        assertIncludes(result.stderr, message)
+        assert.deepEqual(requests, [])
+        assert.ok(!existsSync(path.join(sandbox, '.local')))
+      })
+    }
+
+    const supported: [name: string, Parameters<typeof installOn>, archive: string][] = [
+      ['Apple Silicon', ['Darwin', 'arm64'], 'tmv-macos-arm64.tar.gz'],
+      ['Rosettaで動くシェル', ['Darwin', 'x86_64', { sysctl: ['echo 1'] }], 'tmv-macos-arm64.tar.gz'],
+      ['Linux', ['Linux', 'x86_64', { ldd: ['echo "ldd (GNU libc) 2.36"'] }], 'tmv-linux-x64.tar.gz'],
+    ]
+    for (const [name, environmentOf, archive] of supported) {
+      test(`対応する環境のアーカイブを選ぶ: ${name}`, async () => {
+        release = { SHA256SUMS: Buffer.from('') }
+
+        await installOn(...environmentOf)
+
+        assert.deepEqual(requests, ['SHA256SUMS', archive])
+      })
+    }
+  })
+
+  describe('PATHの案内', () => {
+    /** 端末を新しく開いたときと同じ種類のシェルを起動する引数。 */
+    const shells: Record<string, string[]> = {
+      sh: ['-lc'],
+      bash: [process.platform === 'darwin' ? '-lc' : '-ic'],
+      zsh: ['-ic'],
+      fish: ['-c'],
+    }
+
+    for (const [name, openTerminal] of Object.entries(shells)) {
+      const shell = findCommand(name)
+      test(`案内したコマンドを実行すると、新しい端末で tmv が見つかる: ${name}`, { skip: !shell }, async () => {
+        release = fakeRelease('1.0.0')
+        const { stdout } = await install({ SHELL: shell })
+        assertIncludes(stdout, `${installFolder()} がPATHに含まれていません。`)
+
+        const guided = stdout.trimEnd().split('\n').at(-1)!.trim()
+        const env = environment()
+        assert.equal((await run(shell!, ['-c', guided], { env })).code, 0)
+        const found = await run(shell!, [...openTerminal, 'command -v tmv'], { env })
+        assert.equal(found.stdout.trim(), installed())
+      })
+    }
+  })
+})
