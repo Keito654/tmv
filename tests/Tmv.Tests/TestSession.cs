@@ -17,10 +17,13 @@ internal sealed class TestSession : IAsyncDisposable
     /// <summary><c>http://127.0.0.1:{port}/{token}</c></summary>
     public string Root => Server.Url[..Server.Url.IndexOf("/view/", StringComparison.Ordinal)];
 
-    public static async Task<TestSession> StartAsync(string documentName = "a.md", string content = "# 見出し")
+    /// <param name="openAs">文書のパスを、同じファイルを指す別のパスに変えて開く。</param>
+    public static async Task<TestSession> StartAsync(
+        string documentName = "a.md", string content = "# 見出し", Func<string, string>? openAs = null)
     {
         var session = new TestSession();
         var document = session.Write(documentName, content);
+        document = openAs?.Invoke(document) ?? document;
         session.Server = await SessionServer.StartAsync(document, 0, session.Time);
         return session;
     }

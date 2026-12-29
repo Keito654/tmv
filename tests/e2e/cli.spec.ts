@@ -1,6 +1,8 @@
+import { chmodSync, symlinkSync } from 'node:fs'
 import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
-import { findTmv } from './processes.ts'
+import path from 'node:path'
+import { findTmv, isWindows, run, tmvPath } from './processes.ts'
 import { expect, test } from './test.ts'
 
 for (const args of [[], ['--help']]) {
@@ -22,9 +24,11 @@ test('バージョンを表示する', async ({ workspace }) => {
 
 const failures: [name: string, args: string[], message: string][] = [
   ['ファイルがない', ['ない.md'], 'ファイルが見つかりません: ない.md'],
-  ['フォルダー', ['.'], 'フォルダーは開けません'],
+  ['フォルダー', ['.'], 'フォルダーは表示できません: .'],
   ['複数のファイル', ['a.md', 'b.md'], '複数のファイルを一度に開くことはできません'],
   ['オプションだけ', ['--no-open'], '表示するファイルを指定してください'],
+  ['空の名前', [''], 'ファイルの名前が空です'],
+  ['空白だけの名前', [' '], 'ファイルの名前が空です'],
   ['不明なオプション', ['--watch', 'a.md'], '不明なオプションです: --watch'],
   ['数値でないポート', ['--port', 'abc', 'a.md'], '--port には1から65535までの番号'],
   ['範囲外のポート', ['--port=65536', 'a.md'], '--port には1から65535までの番号'],
@@ -42,6 +46,32 @@ for (const [name, args, message] of failures) {
     expect(result.stderr).toContain(message)
   })
 }
+
+test('読めないファイルは、セッションを始めずにエラーにする', async ({ workspace }) => {
+  test.skip(isWindows, 'WindowsのNode.jsでは、読む権限を外せない')
+  symlinkSync('ない.md', path.join(workspace.folder, 'dangling.md'))
+  chmodSync(workspace.write('secret.md', '# 秘密\n'), 0o000)
+
+  const dangling = await workspace.tmv(['--no-open', 'dangling.md'])
+  const secret = await workspace.tmv(['--no-open', 'secret.md'])
+
+  expect(dangling).toEqual({ code: 1, stdout: '', stderr: 'ファイルが見つかりません: dangling.md\n' })
+  expect(secret).toEqual({ code: 1, stdout: '', stderr: 'ファイルを読む権限がありません: secret.md\n' })
+  expect(findTmv(workspace.folder)).toEqual([])
+})
+
+test('消えたフォルダーの中でも、相対パスはエラーにし、絶対パスは開く', async ({ workspace }) => {
+  test.skip(isWindows, 'Windowsでは、作業フォルダーを消せない')
+  const file = workspace.write('a.md', '')
+  const inRemovedFolder = (...args: string[]) =>
+    run('sh', ['-c', 'mkdir gone && cd gone && rmdir ../gone && exec "$0" "$@"', tmvPath, ...args], { cwd: workspace.folder })
+
+  const relative = await inRemovedFolder('a.md')
+  expect(relative).toMatchObject({ code: 1, stdout: '' })
+  expect(relative.stderr).toContain('ファイルが見つかりません: a.md')
+
+  expect(await inRemovedFolder('--no-open', file)).toMatchObject({ code: 0, stderr: '' })
+})
 
 test('指定したポートで待ち受け、使用中ならエラーにする', async ({ workspace }) => {
   workspace.write('a.md', '# 文書A\n')

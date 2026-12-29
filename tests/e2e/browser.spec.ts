@@ -1,6 +1,6 @@
 import { chmodSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { isRunning, isWindows } from './processes.ts'
+import { findTmv, isRunning, isWindows, run, tmvPath } from './processes.ts'
 import { expect, test, type Workspace } from './test.ts'
 
 test.skip(isWindows, 'Windowsではシェルが既定のブラウザーを選ぶので、PATHで差し替えられない')
@@ -46,6 +46,55 @@ test('--no-open ではブラウザーを開かない', async ({ workspace }) => 
 
   expect(result).toMatchObject({ code: 0, stderr: '' })
   expect(openedUrls).toThrow('ENOENT')
+})
+
+/** 出力先を差し替えて実行する。パイプは最後のコマンドの終了コードを返すので、tmvの終了コードは書き残す。 */
+async function tmvWith(redirection: string, workspace: Workspace, args: string[], env = process.env) {
+  const script = `{ "$0" "$@"; echo $? > code.txt; } ${redirection}`
+  const { stderr } = await run('sh', ['-c', script, tmvPath, ...args], { cwd: workspace.folder, env })
+  return { code: Number(readFileSync(path.join(workspace.folder, 'code.txt'), 'utf8')), stderr }
+}
+
+const unwritableOutputs = [
+  '>&-',
+  '>&- 2>&-',
+  '<&- >&- 2>&-',
+  '| :',
+  ...(process.platform === 'linux' ? ['>/dev/full', '>/dev/full 2>/dev/full'] : []),
+]
+
+for (const redirection of unwritableOutputs) {
+  test(`URLを表示できなくても、ブラウザーを開く: ${redirection}`, async ({ page, workspace }) => {
+    workspace.write('a.md', '# 文書A\n')
+    const { env, openedUrls } = fakeOpener(workspace)
+
+    // 閉じた番号は、.NETの診断用のソケットが埋めることも、空いたままになることもある。
+    for (const DOTNET_EnableDiagnostics of ['1', '0']) {
+      const result = await tmvWith(redirection, workspace, ['a.md'], { ...env, DOTNET_EnableDiagnostics })
+      expect(result).toEqual({ code: 0, stderr: '' })
+    }
+
+    await page.goto(openedUrls()[0]!)
+    await expect(page.getByRole('heading', { name: '文書A' })).toBeVisible()
+  })
+
+  test(`URLを表示できず、ブラウザーも開かなければ、セッションを残さない: ${redirection}`, async ({ workspace }) => {
+    workspace.write('a.md', '# 文書A\n')
+
+    const notOpened = await tmvWith(redirection, workspace, ['--no-open', 'a.md'])
+    const failedToOpen = await tmvWith(redirection, workspace, ['a.md'], fakeOpener(workspace, 1).env)
+
+    const stderr = redirection.includes('2>') ? '' : 'URLを表示できないので、セッションを終了しました。\n'
+    expect(notOpened).toEqual({ code: 1, stderr })
+    expect(failedToOpen).toEqual({ code: 1, stderr })
+    expect(findTmv(workspace.folder)).toEqual([])
+  })
+}
+
+test('エラーを表示できなくても、1で終わる', async ({ workspace }) => {
+  for (const redirection of ['2>&-', '>&- 2>&-']) {
+    expect(await tmvWith(redirection, workspace, ['ない.md'])).toEqual({ code: 1, stderr: '' })
+  }
 })
 
 const openFailures: [name: string, env: (workspace: Workspace) => NodeJS.ProcessEnv][] = [

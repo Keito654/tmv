@@ -216,20 +216,6 @@ public partial class HttpTests
         Assert.Equal("neighbour", await response.Content.ReadAsStringAsync(Cancellation));
     }
 
-    [Fact]
-    public async Task Unc_path_survives_the_round_trip_through_the_url()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "UNCパスはWindowsだけにある");
-        await using var session = await TestSession.StartAsync();
-        var path = session.PathOf("a.md");
-        var unc = $@"\\localhost\{path[0]}$\{path[3..]}";
-        Assert.SkipUnless(File.Exists(unc), "管理共有を使えない");
-
-        using var response = await session.GetAsync("doc", unc);
-
-        Assert.Equal("# 見出し", await response.Content.ReadAsStringAsync(Cancellation));
-    }
-
     [Theory]
     [InlineData("a.js", "text/plain; charset=utf-8")]
     [InlineData("a.mjs", "text/plain; charset=utf-8")]

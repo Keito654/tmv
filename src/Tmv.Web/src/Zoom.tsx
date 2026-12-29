@@ -49,7 +49,11 @@ export function Zoom({ target, onClose }: { target: Zoomable; onClose(): void })
     content.current!.replaceChildren(copy(target))
     dialog.current!.showModal()
     addEventListener('resize', reset)
-    return () => removeEventListener('resize', reset)
+    addEventListener('popstate', close)
+    return () => {
+      removeEventListener('resize', reset)
+      removeEventListener('popstate', close)
+    }
   }, [])
 
   /** ページ内リンクで移った先が見え、フォーカスも移るように、移る前に閉じる。 */

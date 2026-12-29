@@ -152,6 +152,55 @@ describe('配色', () => {
     expect(brightness(label)).toBeGreaterThan(200)
   })
 
+  test('片方の配色だけで塗る枠は、もう片方では塗らない', async () => {
+    const article = await showDrawn(mermaid('agentflow TB\nflow reviewer["枠"]\na["図"]@{ shape: task }\nend'))
+    const frame = article.querySelector('.cluster rect')!
+
+    scheme('light')
+    expect(color(frame)).toBe('rgb(254, 252, 232)')
+    scheme('dark')
+    expect(color(frame)).toBe('rgba(0, 0, 0, 0)')
+  })
+
+  test('文字の色を使うアイコンも、画面の明暗に付いてくる', async () => {
+    const article = await showDrawn(mermaid('treeView\n文書/ icon(folder)\n  a.ts'))
+    const icon = article.querySelector('path')!
+
+    scheme('light')
+    expect(color(icon)).toBe('rgb(84, 110, 122)')
+    scheme('dark')
+    expect(color(icon)).toBe('rgb(144, 164, 174)')
+  })
+
+  test('片方の配色にだけある文字の縁取りは、もう片方では見せない', async () => {
+    const article = await showDrawn(mermaid('zenuml\nA\ngroup G #ffffff {\nB\n}\nA->B: 明るい枠にまたがる長い文字'))
+    const label = [...article.querySelectorAll('text')].find((text) => text.textContent.includes('またがる'))!
+    const outline = () => getComputedStyle(label).filter
+
+    scheme('light')
+    expect(outline()).not.toContain('rgb(0, 0, 0)')
+    scheme('dark')
+    expect(outline()).toContain('rgb(0, 0, 0)')
+  })
+
+  // 無効な色は、黒で塗られる。
+  test.each([
+    ['none', 'agentflow TB\nflow a["枠"]\nb["図"]@{ shape: task }\nend'],
+    ['none', '%%{init: {"themeVariables": {"primaryBorderColor": "none"}}}%%\nblock\na["図"]'],
+    ['inherit', '%%{init: {"themeVariables": {"primaryTextColor": "inherit"}}}%%\nblock\na["図"]'],
+    ['currentColor', 'treeView\n文書/ icon(folder)\n  a.ts'],
+    ['url(#…)', '%%{init: {"themeVariables": {"useGradient": true}}}%%\nflowchart LR\nA[図]'],
+    ['url(#…)', 'sankey\nA,B,10'],
+  ])('Mermaidが色のほかの値を使っても、無効な色を書き込まない: %s', async (_, source) => {
+    const article = await showDrawn(mermaid(source))
+
+    const paired = Array.from(article.querySelectorAll('svg, svg *'))
+      .flatMap((element) => Array.from(element.attributes))
+      .filter(({ value }) => value.includes('light-dark('))
+    expect(paired).not.toHaveLength(0)
+    expect(paired.filter(({ name, value }) => !CSS.supports(name, value)).map(({ value }) => value)).toEqual([])
+  })
+
   test('作者が付けた色は変えず、上の文字を読める色にする', async () => {
     const article = await showDrawn(mermaid('flowchart LR\nA[図]\nstyle A fill:#ffffff'))
     const [box, label] = [article.querySelector('rect')!, article.querySelector('text')!]

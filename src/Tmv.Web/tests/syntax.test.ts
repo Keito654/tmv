@@ -51,6 +51,26 @@ describe('裸のURL', () => {
     expect(attributes(show(source), 'a', 'href')).toEqual([href])
   })
 
+  // 期待する結果は、GitHubの /markdown APIで確かめた。
+  test.each([
+    ['https://example.com/docs: を見る', 'https://example.com/docs', ': を見る'],
+    ['https://example.com/a~ x', 'https://example.com/a', '~ x'],
+    ['https://example.com/a:~: x', 'https://example.com/a', ':~: x'],
+    ['https://example.com/a.: x', 'https://example.com/a', '.: x'],
+    ['https://example.com/a* x', 'https://example.com/a', '* x'],
+    ['https://example.com/a_ x', 'https://example.com/a', '_ x'],
+    ['https://example.com/"a" x', 'https://example.com/"a', '" x'],
+    ['https://example.com:8080: x', 'https://example.com:8080', ': x'],
+    ['https://example.com/~user/a:b x', 'https://example.com/~user/a:b', ' x'],
+    ['www.example.com/a~: x', 'www.example.com/a', '~: x'],
+    ['~~https://example.com/a~~: x', 'https://example.com/a', ': x'],
+  ])('末尾の記号はリンクに含めない: %s', (source, text, rest) => {
+    const article = show(source)
+    expect(texts(article, 'a')).toEqual([text])
+    expect(article.textContent.trim()).toBe(text + rest)
+    expect(attributes(article, 'a', 'href')).toEqual([new URL(text.replace(/^www/, 'http://www')).href])
+  })
+
   test.each(['README.md を example.com に置く', '`https://example.com`', 'ftp://example.com', '//example.com', 'awww.example.com'])(
     'リンクにならない: %s',
     (source) => {

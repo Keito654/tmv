@@ -6,6 +6,7 @@ test.use({ viewport })
 
 const zoom = (page: Page) => page.getByRole('dialog', { name: '拡大表示' })
 const box = async (locator: Locator) => (await locator.boundingBox())!
+const selectedText = (page: Page) => page.evaluate(() => getSelection()!.toString())
 
 /** `point` にある絵の部分。拡大の前後で変わらなければ、その点を中心に拡大している。 */
 const partAt = (point: { x: number; y: number }, { x, y, width, height }: Awaited<ReturnType<typeof box>>) => [
@@ -137,6 +138,60 @@ test.describe('図', () => {
     await page.keyboard.press('Escape')
     await expect(zoom(page)).toHaveCount(0)
     await expect(opener).toBeFocused()
+  })
+
+  test('本文の文字を選んだままでも、ボタンと図のどちらからも開く', async ({ page, workspace }) => {
+    const file = workspace.write('a.md', 'word another\n\n```mermaid\nflowchart LR\nA[left] --> B[right]\n```\n')
+    await page.goto((await workspace.open(file)).url)
+    const button = page.getByRole('button', { name: '図を拡大' })
+
+    for (const enlarge of [
+      () => button.click(),
+      () => button.press('Enter'),
+      () => page.locator('.diagram rect').first().click({ position: { x: 5, y: 5 } }),
+    ]) {
+      await page.getByText('word another').dblclick({ position: { x: 10, y: 10 } })
+      expect(await selectedText(page)).toContain('word')
+      await enlarge()
+      await expect(zoom(page)).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(zoom(page)).toHaveCount(0)
+    }
+  })
+
+  test('図の中の文字を選ぶドラッグと、図の左右の余白のクリックでは開かない', async ({ page, workspace }) => {
+    const file = workspace.write('a.md', '```mermaid\nflowchart LR\nA[word another word] --> B\n```\n')
+    await page.goto((await workspace.open(file)).url)
+    const label = await box(page.locator('.diagram text').first())
+    const drawing = await box(page.locator('.diagram svg'))
+
+    await page.mouse.move(label.x + label.width * 0.2, label.y + label.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(label.x + label.width * 0.8, label.y + label.height / 2, { steps: 5 })
+    await page.mouse.up()
+    expect(await selectedText(page)).toContain('another')
+    await expect(zoom(page)).toHaveCount(0)
+
+    await page.mouse.click(drawing.x - 20, drawing.y + drawing.height / 2)
+    await expect(zoom(page)).toHaveCount(0)
+    await page.mouse.click(drawing.x + 3, drawing.y + 3)
+    await expect(zoom(page)).toBeVisible()
+  })
+
+  test('拡大したまま「戻る」で同じ文書の中を戻ると、閉じて元の位置を見せる', async ({ page, workspace }) => {
+    const text = '段落\n\n'.repeat(60)
+    const file = workspace.write('a.md', `# 文書\n\n[節へ](#節)\n\n${text}## 節\n\n\`\`\`mermaid\npie\n"犬" : 1\n\`\`\`\n\n${text}`)
+    await page.goto((await workspace.open(file)).url)
+    const [top, section] = [page.getByRole('heading', { name: '文書' }), page.getByRole('heading', { name: '節' })]
+    await page.getByRole('link', { name: '節へ' }).click()
+    await expect(section).toBeInViewport()
+    await page.getByRole('button', { name: '図を拡大' }).click()
+    await expect(zoom(page)).toBeVisible()
+
+    await page.goBack()
+    await expect(zoom(page)).toHaveCount(0)
+    await expect(top).toBeInViewport()
+    await expect(section).not.toBeInViewport()
   })
 
   test('拡大した図のリンクは、つかんで動かしても開かず、押せば閉じて移る', async ({ page, workspace }) => {

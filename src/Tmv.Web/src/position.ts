@@ -21,7 +21,7 @@ interface Position {
  */
 export function keepPosition(content: Element): void {
   const { style } = document.documentElement
-  let fragment = location.hash
+  let url = location.href
   /** 保つ位置。利用者がスクロールしている間は決まらない。 */
   let position: Position | undefined
   /** `position` を保ったときの `scrollY`。本文がまだ短く、目的の位置まで届いていないこともある。 */
@@ -48,7 +48,7 @@ export function keepPosition(content: Element): void {
   }
 
   function arrive() {
-    position = history.state ?? reveal(content, fragment)
+    position = history.state ?? reveal(content, location.hash)
     settle()
   }
 
@@ -56,11 +56,14 @@ export function keepPosition(content: Element): void {
   arrive()
 
   addEventListener('scroll', releaseIfScrolled)
-  addEventListener('scrollend', () => {
-    // 前の移動の `scrollend` が、利用者が動かした後、その `scroll` より先に届くことがある。
-    releaseIfScrolled()
-    settle()
-  })
+  // スクロールの途中で離れても、位置を残す。`pagehide` では遅く、WebKitは移った先の履歴に書き込む。
+  for (const type of ['scrollend', 'beforeunload']) {
+    addEventListener(type, () => {
+      // 前の移動の `scrollend` が、利用者が動かした後、その `scroll` より先に届くことがある。
+      releaseIfScrolled()
+      settle()
+    })
+  }
   new ResizeObserver(() => {
     if (position) hold(position)
   }).observe(content)
@@ -72,8 +75,9 @@ export function keepPosition(content: Element): void {
   }).observe(content, { childList: true })
   addEventListener('popstate', () => {
     // 同じ `#見出し` へのリンクをもう一度押したときは、履歴を移らないので前の位置が残っている。
-    if (location.hash === fragment) history.replaceState(null, '')
-    fragment = location.hash
+    // `location.hash` で比べると、「#」だけのリンクから戻ったときと区別できない。
+    if (location.href === url) history.replaceState(null, '')
+    url = location.href
     arrive()
   })
 }
@@ -102,7 +106,9 @@ function restore(content: Element, { path, top }: Position) {
     if (!child?.checkVisibility()) break
     element = child
   }
-  scrollBy(0, element.getBoundingClientRect().top - top)
+  const shift = element.getBoundingClientRect().top - top
+  // ChromiumとWebKitは、動かす量が0でも、始まったばかりの利用者のスクロールを止める。
+  if (shift) scrollBy(0, shift)
 }
 
 /** 文書を読み直して本文の要素が入れ替わった後も、上に増えた段落の数によらず、同じ文章の要素を指す。 */
@@ -145,5 +151,7 @@ function pathTo(target: Element, content: Element): number[] {
 }
 
 function findContent(name: string): HTMLElement | undefined {
+  // 「#」や「#」のないURLは、文字のない見出しの、接頭辞だけの `id` を指さない。
+  if (!name) return
   return document.getElementById(contentIdPrefix + name) ?? document.getElementsByName(contentIdPrefix + name)[0]
 }
