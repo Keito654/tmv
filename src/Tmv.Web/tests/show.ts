@@ -8,13 +8,18 @@ import { viewerFor } from '../src/viewers'
 let container: HTMLElement | undefined
 
 /** Markdownを画面と同じビューアーで描画し、本文の要素を返す。 */
-export function show(source: string, path = '/docs/a.md'): HTMLElement {
+export function show(source: string, path?: string): HTMLElement {
   clear()
   container = document.body.appendChild(document.createElement('main'))
+  return showAgain(source, path)
+}
+
+/** 文書を読み直したときと同じように、表示している本文を入れ替える。 */
+export function showAgain(source: string, path = '/docs/a.md'): HTMLElement {
   const page = sessionPage(new URL(`http://127.0.0.1:1234/token/view${path}`))
   const { View } = viewerFor(page.fileName)
-  render(createElement(View, { source, references: referencesFrom(page), zoom: () => {} }), container)
-  return container.querySelector('article')!
+  render(createElement(View, { source, references: referencesFrom(page), zoom: () => {} }), container!)
+  return container!.querySelector('article')!
 }
 
 /** 図をすべて描き終えてから、本文の要素を返す。 */

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks'
 import type { Viewer, ViewerProps } from '..'
 import { convertAlerts } from './alerts'
 import { renderCodeBlocks } from './codeBlocks'
+import { keepToggled } from './details'
 import { linkHeadings } from './headings'
 import { enlargeImages } from './images'
 import './markdown.css'
@@ -20,6 +21,7 @@ function MarkdownView({ source, references, zoom }: ViewerProps) {
     convertAlerts(body)
     renderCodeBlocks(body, { references, zoom })
     enlargeImages(body, zoom)
+    keepToggled(article.current!, body)
     article.current!.replaceChildren(body)
   }, [source, references, zoom])
 

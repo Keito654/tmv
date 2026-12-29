@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { rmSync } from 'node:fs'
-import { expect, test } from './test.ts'
+import { expect, nextFrame, test } from './test.ts'
 
 const light = 'rgb(255, 255, 255)'
 const dark = 'rgb(13, 17, 23)'
@@ -172,6 +172,22 @@ test.describe('読み直し', () => {
 
     await expect(page.getByText('読み直しました')).toBeVisible()
     await expect.poll(() => heading.evaluate((element) => Math.abs(element.getBoundingClientRect().top + 10))).toBeLessThan(2)
+  })
+
+  test('開いた折りたたみの中を読んでいて、その中の上に段落が増えても、読んでいた所を保つ', async ({ page, workspace }) => {
+    const document = (above: string) => `${above}\n<details><summary>詳細</summary>\n\n${above}\n${paragraphs('中')}\n</details>\n\n${paragraphs('後')}`
+    workspace.write('a.md', document('前の段落\n'))
+    await page.goto((await workspace.open('a.md')).url)
+    await page.getByText('詳細').click()
+    const reading = page.getByText('中の段落 30')
+    await reading.evaluate((element) => scrollBy(0, element.getBoundingClientRect().top - 100))
+    await nextFrame(page)
+
+    workspace.write('a.md', document(paragraphs('増えた')))
+    await reload(page)
+
+    await expect(page.getByText('読み直しました')).toBeVisible()
+    await expect.poll(() => reading.evaluate((element) => Math.abs(element.getBoundingClientRect().top - 100))).toBeLessThan(2)
   })
 
   test('ファイルがなくなっていれば、表示を残したままエラーを見せ、次に成功すれば消す', async ({ page, workspace }) => {
