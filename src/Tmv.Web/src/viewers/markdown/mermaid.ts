@@ -51,12 +51,17 @@ function pairColors(light: Element, dark: Element) {
       if (!pair.some((element) => element.hasAttribute(name))) continue
       const [lightValue, darkValue] = pair.map((element) => element.closest(`[${name}]`)?.getAttribute(name))
       if (!lightValue || !darkValue || lightValue === darkValue) continue
-      pair[0].setAttribute(name, name === 'filter' ? pairShadows(lightValue, darkValue) : lightDark(lightValue, darkValue))
+      const paired = name === 'filter' ? pairShadows(lightValue, darkValue) : lightDark(lightValue, darkValue)
+      // `url(#…)` や `inherit` のように組にできない値は、無効になって黒で塗られないように、明るい配色のまま残す。
+      if (CSS.supports(name, paired)) pair[0].setAttribute(name, paired)
     }
   }
 }
 
-const lightDark = (light: string, dark: string) => `light-dark(${light}, ${dark})`
+/** `none` は色ではないので、同じ見た目の `transparent` に置き換える。 */
+function lightDark(...colors: [light: string, dark: string]): string {
+  return `light-dark(${colors.map((color) => (color === 'none' ? 'transparent' : color)).join(', ')})`
+}
 
 /** `drop-shadow(4px 4px 0 rgb(0 0 0 / 0.06))` のように、影の指定に含まれる色だけを組にする。 */
 function pairShadows(light: string, dark: string): string {
