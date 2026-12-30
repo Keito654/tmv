@@ -152,8 +152,20 @@ function currentPosition(element: Element, path: number[] = []): Position {
   let position = { path, top: element.getBoundingClientRect().top }
   // 1 px未満は、測るときの誤差。図の中の要素は、描画が終わるまで存在しない。
   if (position.top > -1 || element instanceof SVGElement) return position
-  for (const [index, child] of Array.from(element.children).entries()) {
-    if (child.getBoundingClientRect().bottom <= 0 || !child.checkVisibility()) continue
+  const { children } = element
+  const isAbove = (index: number) => children[index]!.getBoundingClientRect().bottom <= 0
+  let index = 0
+  if (element.matches('code')) {
+    // 色分けした長いコードには、上から順に並ぶ何万もの子がある。
+    for (let end = children.length; index < end; ) {
+      const middle = (index + end) >> 1
+      if (isAbove(middle)) index = middle + 1
+      else end = middle
+    }
+  }
+  for (; index < children.length; index++) {
+    const child = children[index]!
+    if (isAbove(index) || !child.checkVisibility()) continue
     position = currentPosition(child, [...path, index])
     if (position.top > -1) break
   }
