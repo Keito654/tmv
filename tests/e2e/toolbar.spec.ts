@@ -190,6 +190,18 @@ test.describe('読み直し', () => {
     await expect.poll(() => reading.evaluate((element) => Math.abs(element.getBoundingClientRect().top - 100))).toBeLessThan(2)
   })
 
+  test('末尾を読んでいて、その段落が消えても、残った文書の末尾を見せる', async ({ page, workspace }) => {
+    workspace.write('a.md', `${paragraphs('前')}\n${paragraphs('後')}`)
+    await page.goto((await workspace.open('a.md')).url)
+    await page.getByText('後の段落 39').scrollIntoViewIfNeeded()
+
+    workspace.write('a.md', paragraphs('前'))
+    await reload(page)
+
+    await expect(page.getByText('後の段落')).toHaveCount(0)
+    await expect(page.getByText('前の段落 39')).toBeInViewport()
+  })
+
   test('ファイルがなくなっていれば、表示を残したままエラーを見せ、次に成功すれば消す', async ({ page, workspace }) => {
     const file = workspace.write('a.md', '# 文書A\n')
     await page.goto((await workspace.open('a.md')).url)
