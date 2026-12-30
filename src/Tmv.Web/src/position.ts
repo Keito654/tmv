@@ -111,9 +111,13 @@ export function keepPosition(content: HTMLElement): void {
   addEventListener(
     'click',
     ({ target }) => {
+      const pressed = (target as Element).closest('a, summary')
+      if (!pressed) return
       follow()
-      // 押した所を動かさない。画面の上端で切れた `<summary>` を押しても、開いた中身が見える。
-      rest(content.contains(target as Node) ? positionOf(target as Element, content) : position)
+      // 押した見出しを動かさない。画面の上端で切れていても、開いた中身が見える。
+      // 上へ通り過ぎた見出しも、フォーカスが残っていれば、Spaceで押される。
+      const isShown = pressed.matches('summary') && pressed.getBoundingClientRect().bottom > 0
+      rest(isShown ? positionOf(pressed, content) : position)
     },
     true,
   )

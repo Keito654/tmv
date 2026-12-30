@@ -156,7 +156,8 @@ test.describe('リンク', () => {
 
   test('ブラウザーが、取っておいた文書を先頭から見せても、離れた位置に戻す', async ({ page, workspace }) => {
     await page.goto((await workspace.open('github.md')).url)
-    await page.getByRole('heading', { name: '脚注' }).click()
+    await page.getByRole('heading', { name: '脚注' }).scrollIntoViewIfNeeded()
+    await page.waitForTimeout(500)
     const left = await page.evaluate(() => scrollY)
     expect(left).toBeGreaterThan(0)
 
@@ -307,6 +308,59 @@ test.describe('リンク', () => {
 
       await expect.poll(async () => Math.abs((await top(page)) - first - (first - 16))).toBeLessThan(5)
       expect(first).toBeLessThan(-300)
+    })
+  })
+
+  test.describe('読んでいる所より上の本文が、後から伸び縮みするとき', () => {
+    const text = `${'文章。'.repeat(60)}\n\n`.repeat(30)
+    const top = (page: Page) => page.getByRole('heading', { name: '節' }).evaluate((element) => Math.round(element.getBoundingClientRect().top))
+    /** 画像や図が届いたときのように、上の本文を伸ばすか縮める。 */
+    const resizeAbove = async (page: Page, open: boolean) => {
+      await page.locator('details').first().evaluate((details: HTMLDetailsElement, open) => {
+        details.open = open
+      }, open)
+      await nextFrame(page)
+    }
+
+    test.beforeEach(async ({ page, workspace }) => {
+      const file = workspace.write(
+        'a.md',
+        `<details><summary>上</summary>\n\n${text}</details>\n\n${text}## 節\n\n前の段落\n\n後の段落\n\n${text}`,
+      )
+      await page.goto(`${(await workspace.open(file)).url}#節`)
+      await expect.poll(() => top(page)).toBe(16)
+    })
+
+    const presses = {
+      '段落の間を押した': (page: Page, x: number, y: number) => page.mouse.click(x, y),
+      '段落をまたいで文字を選んだ': async (page: Page, x: number, y: number) => {
+        await page.mouse.move(x, y - 20)
+        await page.mouse.down()
+        await page.mouse.move(x + 40, y + 20, { steps: 5 })
+        await page.mouse.up()
+        expect(await page.evaluate(() => getSelection()!.toString())).toContain('段落')
+      },
+    }
+    for (const [name, press] of Object.entries(presses)) {
+      test(`${name}後も、読んでいる所を動かさない`, async ({ page }) => {
+        const { x, y, height } = (await page.getByText('前の段落').boundingBox())!
+        await press(page, x + 10, y + height + 8)
+
+        await resizeAbove(page, true)
+        expect(await top(page)).toBe(16)
+        await page.setViewportSize({ width: 600, height: 720 })
+        await expect.poll(() => top(page)).toBe(16)
+      })
+    }
+
+    test('上へ通り過ぎた折りたたみを、残ったフォーカスからSpaceで開いても、読んでいる所を動かさない', async ({ page }) => {
+      await page.locator('summary').evaluate((summary) => summary.focus({ preventScroll: true }))
+
+      await page.keyboard.press('Space')
+
+      await expect(page.locator('details')).toHaveAttribute('open')
+      await nextFrame(page)
+      expect(await top(page)).toBe(16)
     })
   })
 
