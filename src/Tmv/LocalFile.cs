@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Tmv;
 
 /// <summary>ローカルファイルの読み取り。読めない理由は利用者向けの文で表す。</summary>
@@ -64,22 +62,6 @@ internal static class LocalFile
         UnauthorizedAccessException => (StatusCodes.Status403Forbidden, $"ファイルを読む権限がありません: {path}"),
         _ => (StatusCodes.Status500InternalServerError, $"ファイルを読めませんでした: {path}"),
     };
-
-    /// <summary>BOM付きUTF-16ならUTF-8に直し、UTF-8ならBOMを除いて返す。</summary>
-    public static async Task<Stream> AsUtf8Async(Stream file)
-    {
-        var head = new byte[3];
-        var length = await file.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false);
-        var (encoding, bomLength) = head.AsSpan(0, length) switch
-        {
-            [0xEF, 0xBB, 0xBF] => (Encoding.UTF8, 3),
-            [0xFF, 0xFE, ..] => (Encoding.Unicode, 2),
-            [0xFE, 0xFF, ..] => (Encoding.BigEndianUnicode, 2),
-            _ => (Encoding.UTF8, 0),
-        };
-        file.Position = bomLength;
-        return encoding == Encoding.UTF8 ? file : Encoding.CreateTranscodingStream(file, encoding, Encoding.UTF8);
-    }
 
     public static async Task<string> DetectContentTypeAsync(FileStream file)
     {

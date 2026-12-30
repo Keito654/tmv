@@ -61,6 +61,20 @@ export const test = base.extend<{ workspace: Workspace }>({
   },
 })
 
+/** ブラウザーを開かずに、標準入力の内容を表示するセッションを始める。 */
+export async function openInput(workspace: Workspace, args: string[], options: RunOptions): Promise<Session> {
+  const result = await workspace.tmv(['--no-open', ...args], options)
+  expect(result).toMatchObject({ code: 0, stderr: '' })
+  return workspace.session(result.stdout.trim())
+}
+
+export const expectHeading = (page: Page, name: string) => expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+
+export async function reload(page: Page) {
+  await page.getByRole('button', { name: 'ファイルを読み直す' }).click()
+  await expect(page.getByText('読み直しました')).toBeVisible()
+}
+
 /** 離れる通知の後にサーバーが待つ5秒と、その前後の遅れを合わせた時間。 */
 export const exitTimeout = 10_000
 

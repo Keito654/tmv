@@ -151,19 +151,20 @@ public partial class HttpTests
         { "utf-8 bom", [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes("# 見出し\n")] },
         { "utf-16le bom", [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes("# 見出し\n")] },
         { "utf-16be bom", [.. Encoding.BigEndianUnicode.Preamble, .. Encoding.BigEndianUnicode.GetBytes("# 見出し\n")] },
+        { "shift_jis", [0x23, 0x20, 0x8C, 0xA9, 0x8F, 0x6F, 0x82, 0xB5, 0x0A] },
     };
 
     [Theory]
     [MemberData(nameof(Encodings))]
-    public async Task Document_is_returned_as_utf8_without_bom(string name, byte[] content)
+    public async Task Document_is_returned_without_changing_its_bytes(string name, byte[] content)
     {
         await using var session = await TestSession.StartAsync();
         var path = session.Write($"{name}.md", content);
 
         using var response = await session.GetAsync("doc", path);
 
-        Assert.Equal("text/plain; charset=utf-8", response.Content.Headers.ContentType!.ToString());
-        Assert.Equal(Encoding.UTF8.GetBytes("# 見出し\n"), await response.Content.ReadAsByteArrayAsync(Cancellation));
+        Assert.Equal("application/octet-stream", response.Content.Headers.ContentType!.ToString());
+        Assert.Equal(content, await response.Content.ReadAsByteArrayAsync(Cancellation));
         AssertCommonHeaders(response);
     }
 
