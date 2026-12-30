@@ -26,6 +26,7 @@ test('見本を表示し、本文の外部画像のほかは外部と通信し�
     ['html.md', '生HTML'],
     ['links.md', 'リンク'],
     ['mermaid.md', 'Mermaid'],
+    ['frontmatter.md', 'frontmatter'],
   ] as const) {
     const session = await workspace.open(file)
     await page.goto(session.url, { waitUntil: 'networkidle' })
@@ -211,6 +212,44 @@ test.describe('リンク', () => {
     await open(true)
 
     await expect.poll(top).toBe(16)
+  })
+
+  test('見出しに着いた後、上の本文が縮んでから同じフレームで元の高さに戻っても、見出しを見せ続ける', async ({ page, workspace }) => {
+    const text = '段落\n\n'.repeat(60)
+    const file = workspace.write('a.md', `<div>\n\n${text}</div>\n\n${text}## 節\n\n${text}`)
+    await page.goto(`${(await workspace.open(file)).url}#節`)
+    const top = () => page.getByRole('heading', { name: '節' }).evaluate((element) => Math.round(element.getBoundingClientRect().top))
+    await expect.poll(top).toBe(16)
+
+    // 図が次々に描かれるときと同じように、中身を入れ替え、続きを入れる前に大きさを測る。
+    await page.evaluate(async () => {
+      const above = document.querySelector('article div')!
+      const content = [...above.children]
+      above.replaceChildren()
+      document.body.getBoundingClientRect()
+      await null
+      above.replaceChildren(...content)
+    })
+    await nextFrame(page)
+
+    expect(await top()).toBe(16)
+  })
+
+  test('1 pxずつゆっくり動かしても、引き戻さない', async ({ page, workspace }) => {
+    await page.goto((await workspace.open('github.md')).url)
+    await expect(page.getByRole('heading', { name: 'GitHub記法' })).toBeVisible()
+
+    const moved = await page.evaluate(async () => {
+      for (let i = 0; i < 5; i++) {
+        await new Promise((resolve) => {
+          addEventListener('scrollend', resolve, { once: true })
+          scrollBy(0, 1)
+        })
+      }
+      return scrollY
+    })
+
+    expect(moved).toBe(5)
   })
 
   test('スクロールが終わる前に再読み込みしても、離れたときの位置に戻る', async ({ page, workspace }) => {
@@ -527,5 +566,5 @@ test('本文のHTMLは、スクリプトを実行せず、画面を覆わない'
   await expect(page).toHaveTitle('html.md')
   await expect(page.getByText('画面を覆えない要素')).toHaveCSS('position', 'static')
   await expect(page.getByRole('heading', { name: '使えるHTML' })).toBeVisible()
-  await expect(page.locator('iframe, form, button')).toHaveCount(0)
+  await expect(page.getByRole('article').locator('iframe, form, button')).toHaveCount(0)
 })

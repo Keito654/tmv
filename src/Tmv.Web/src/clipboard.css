@@ -1,0 +1,13 @@
+/* 貼り付け先は白地とみなし、暗い画面から写しても明るい配色にする。画像は、A4の本文に収まる幅までにする。 */
+.clipboard-stage {
+  color-scheme: light;
+  position: fixed;
+  top: 0;
+  right: 200vw;
+  width: 39rem;
+  background: var(--background);
+  color: var(--text);
+
+  /* Wordは、先頭のフォントだけを見る。 */
+  --font-code: Consolas, Menlo, monospace;
+}

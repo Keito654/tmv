@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { defineConfig, type Plugin } from 'vite'
+import { build, defineConfig, type Plugin, type Rolldown } from 'vite'
 import manifest from './package.json' with { type: 'json' }
 
 // サーバーは資産を gzip のまま埋め込み、展開せずに返す。
@@ -22,6 +22,21 @@ const gzipAssets: Plugin = {
         delete bundle[fileName]
       }
     },
+  },
+}
+
+const target = 'es2024'
+
+/** モジュールは最初の描画を待たせないので、描画の前に動かすスクリプトは、import を含まない1つのファイルにする。 */
+const earlyScript: Plugin = {
+  name: 'tmv:early-script',
+  async buildStart() {
+    const [result] = (await build({
+      configFile: false,
+      logLevel: 'warn',
+      build: { target, write: false, lib: { entry: 'src/early.ts', formats: ['iife'], name: 'early' } },
+    })) as Rolldown.RolldownOutput[]
+    this.emitFile({ type: 'asset', fileName: 'early.js', source: result!.output[0].code })
   },
 }
 
@@ -57,9 +72,9 @@ const listBundledFiles: Plugin = {
 }
 
 export default defineConfig({
-  plugins: [gzipAssets, listBundledFiles],
+  plugins: [earlyScript, gzipAssets, listBundledFiles],
   build: {
-    target: 'es2024',
+    target,
     // light-dark() をそのまま残せる版にする。
     cssTarget: ['chrome123', 'firefox120', 'safari17.5'],
     assetsDir: '',

@@ -1,3 +1,4 @@
+import { nearest } from './nearest'
 import { decode } from './sessionPage'
 
 /**
@@ -94,6 +95,12 @@ export function keepPosition(content: HTMLElement): void {
     wait()
   }
 
+  /** 本文が縮むと、ブラウザーが末尾に合わせて動かすことがある。その後で伸びると、利用者が動かした分と区別できないので、縮んだ時点で合わせる。 */
+  function adjust() {
+    follow()
+    hold(position)
+  }
+
   function rest(next: Position) {
     window.clearTimeout(resting)
     offset = undefined
@@ -118,15 +125,29 @@ export function keepPosition(content: HTMLElement): void {
 
   for (const type of ['keydown', 'wheel']) addEventListener(type, glide, { passive: true })
   addEventListener('scroll', follow)
-  new ResizeObserver(() => hold(position)).observe(content)
+  const resizes = new ResizeObserver(() => hold(position))
+  resizes.observe(content)
+  new MutationObserver((records) => {
+    const elements = (nodes: 'removedNodes' | 'addedNodes') =>
+      records.flatMap((record) => [...record[nodes]]).filter((node) => node instanceof Element)
+    position = { ...position, path: trace(position.path, elements('removedNodes'), elements('addedNodes')) }
+    settle()
+    // 画像が次のフレームより先に届き、前と同じ大きさに戻ると、通知が来ない。見張り直すと、必ず1回来る。
+    resizes.unobserve(content)
+    resizes.observe(content)
+  }).observe(content, { childList: true })
+  // 図と画像は、次のフレームまでに、いくつも替わることがある。
+  new MutationObserver(adjust).observe(content, { childList: true, subtree: true })
+  content.addEventListener('load', adjust, true)
   // スクロールが止まる前に離れても、位置を残す。`pagehide` では遅く、WebKitは移った先の履歴に書き込む。
   addEventListener('beforeunload', settle)
   addEventListener(
     'click',
     ({ target }) => {
+      // 本文を替えるボタンもあるので、どこを押しても、動かした分を先に取り込む。
+      follow()
       const pressed = (target as Element).closest('a, summary')
       if (!pressed) return
-      follow()
       // 押した見出しを動かさない。画面の上端で切れていても、開いた中身が見える。
       // 上へ通り過ぎた見出しも、フォーカスが残っていれば、Spaceで押される。
       const isShown = pressed.matches('summary') && pressed.getBoundingClientRect().bottom > 0
@@ -180,6 +201,19 @@ function topOf(content: Element, { path }: Position): number {
     element = child
   }
   return element.getBoundingClientRect().top
+}
+
+/** 文書を読み直して要素が `before` から `after` に替わった後も、増えた段落の数によらず、同じ文章の要素を指す。 */
+function trace([current, ...inner]: number[], before: Element[], after: Element[]): number[] {
+  if (current === undefined) return []
+  const oldTexts = before.map(({ textContent }) => textContent)
+  const newTexts = after.map(({ textContent }) => textContent)
+  const isOnly = (texts: string[], text: string) => texts.includes(text) && texts.indexOf(text) === texts.lastIndexOf(text)
+  // 読んでいた要素が書き換えられたか、同じ文章がほかにもあれば、最も近い、1つだけの文章から数える。
+  const kept = nearest(oldTexts, current, (text) => text !== '' && isOnly(oldTexts, text) && isOnly(newTexts, text))
+  const moved = kept === undefined ? 0 : newTexts.indexOf(oldTexts[kept]!) - kept
+  const next = Math.min(current + moved, after.length - 1)
+  return [next, ...trace(inner, [...(before[current]?.children ?? [])], [...(after[next]?.children ?? [])])]
 }
 
 function reveal(content: Element): Position | undefined {

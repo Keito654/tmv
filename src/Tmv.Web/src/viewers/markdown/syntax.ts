@@ -9,6 +9,7 @@ const markdown = createMarkdownIt({ html: true, linkify: true })
   .use(bareUrls)
   .use(footnotes)
   .use(codeBlocks)
+  .use(frontmatter)
 markdown.validateLink = () => true
 
 export const toHtml = (source: string): string => markdown.render(source)
@@ -189,4 +190,19 @@ function codeBlocks({ renderer, utils }: MarkdownIt) {
     const language = /^[^\s:,]*/.exec(utils.unescapeAll(info).trim())![0]
     return `<pre lang="${utils.escapeHtml(language)}"><code>${utils.escapeHtml(content)}</code></pre>\n`
   }
+}
+
+/** 文書の先頭で `---` に挟まれたYAMLを、解釈せずに見せる。 */
+function frontmatter({ core }: MarkdownIt) {
+  core.ruler.after('normalize', 'frontmatter', (state) => {
+    const [whole, yaml] = /---[ \t]*\n(.*?)^(?:---|\.\.\.)[ \t]*$/msy.exec(state.src) ?? []
+    if (whole === undefined) return
+    state.src = state.src.slice(whole.length)
+    if (!yaml!.trim()) return
+    const push = (type: string, content: string, info = '') =>
+      state.tokens.push(Object.assign(new state.Token(type, '', 0), { content, info }))
+    push('html_block', '<details open><summary>文書の属性（frontmatter）</summary>\n')
+    push('fence', yaml!, 'yaml')
+    push('html_block', '</details>\n')
+  })
 }

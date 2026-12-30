@@ -7,6 +7,9 @@
 
   --content-width: 54rem;
 
+  /* 本文の右に、ツールバーと重ならないだけの余白を空ける。 */
+  --toolbar-space: 3.5rem;
+
   --font-text: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif,
     'Apple Color Emoji', 'Segoe UI Emoji';
   --font-code: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
@@ -29,6 +32,15 @@
   --attention-emphasis: light-dark(#9a6700, #9e6a03);
   --danger: light-dark(#d1242f, #f85149);
   --danger-emphasis: light-dark(#cf222e, #da3633);
+
+  /* 紙は白いので、選んだテーマによらず明るい配色で印刷する。 */
+  @media print {
+    color-scheme: light !important;
+  }
+
+  &[data-width='wide'] {
+    --content-width: none;
+  }
 }
 
 body {
@@ -41,10 +53,19 @@ body {
 main {
   max-width: var(--content-width);
   margin: 0 auto;
-  padding: 2rem 2rem 4rem;
+  padding: 2rem var(--toolbar-space) 4rem;
+
+  @media (width < 61rem) {
+    padding-left: 2rem;
+  }
+
+  @media print {
+    max-width: none;
+    padding: 0;
+  }
 }
 
-[role='alert'] {
+main [role='alert'] {
   margin: 0;
   padding: 1rem;
   border: 1px solid var(--danger-emphasis);
@@ -73,6 +94,11 @@ main {
     outline-offset: 1px;
   }
 
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
   &::before {
     width: 1rem;
     height: 1rem;
@@ -92,4 +118,32 @@ main {
 
 .icon-close {
   --icon: url('@primer/octicons/build/svg/x-16.svg');
+}
+
+.icon-light {
+  --icon: url('@primer/octicons/build/svg/sun-16.svg');
+}
+
+.icon-dark {
+  --icon: url('@primer/octicons/build/svg/moon-16.svg');
+}
+
+.icon-wide {
+  --icon: url('@primer/octicons/build/svg/unfold-16.svg');
+}
+
+.icon-narrow {
+  --icon: url('@primer/octicons/build/svg/fold-16.svg');
+}
+
+:is(.icon-wide, .icon-narrow)::before {
+  rotate: 90deg;
+}
+
+.icon-reload {
+  --icon: url('@primer/octicons/build/svg/sync-16.svg');
+}
+
+.icon-copy {
+  --icon: url('@primer/octicons/build/svg/copy-16.svg');
 }

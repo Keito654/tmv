@@ -241,3 +241,36 @@ describe('GitHub Alerts', () => {
     expect(article.querySelector('blockquote')?.textContent).toContain('[!')
   })
 })
+
+describe('frontmatter', () => {
+  test.each([
+    ['LF', '---\ntitle: "題名"\ntags: [a, <b>]\n---\n# 見出し\n'],
+    ['CRLF', '---\r\ntitle: "題名"\r\ntags: [a, <b>]\r\n---\r\n# 見出し\r\n'],
+    ['...で閉じる', '---  \ntitle: "題名"\ntags: [a, <b>]\n...\n\n# 見出し\n'],
+  ])('YAMLを、開いた折りたたみにそのまま見せる: %s', (_, source) => {
+    const article = show(source)
+
+    const details = article.querySelector('details')!
+    expect(details.open).toBe(true)
+    expect(details.querySelector('summary')!.textContent).toContain('frontmatter')
+    expect(texts(details, 'code')).toEqual(['title: "題名"\ntags: [a, <b>]\n'])
+    expect(details.querySelector('.hljs-attr')!.textContent).toBe('title:')
+    expect(texts(article, ':not(details) > h1')).toEqual(['見出し'])
+  })
+
+  test.each([
+    ['閉じる行がない', '---\ntitle: 題名\n\n# 見出し\n'],
+    ['先頭にない', '\n---\ntitle: 題名\n---\n'],
+    ['引用の中', '> ---\n> title: 題名\n> ---\n'],
+  ])('普通の本文として扱う: %s', (_, source) => {
+    const article = show(source)
+
+    expect(article.querySelector('details')).toBeNull()
+    expect(article.querySelector('hr')).not.toBeNull()
+    expect(article.textContent).toContain('title: 題名')
+  })
+
+  test('中身がなければ、何も見せない', () => {
+    expect(show('---\n---\n\n本文\n').textContent.trim()).toBe('本文')
+  })
+})

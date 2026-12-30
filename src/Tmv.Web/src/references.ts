@@ -4,8 +4,11 @@ import { hasViewer, type References } from './viewers'
 // file: のURLは、ドライブ名や共有フォルダーの扱いがブラウザーとOSで違うので、相対パスの解決に使わない。
 const localOrigin = 'http://tmv.invalid'
 
-/** 文書を基準に、本文のURLをセッションの経路に直す。 */
-export function referencesFrom({ root, path }: SessionPage): References {
+/**
+ * 文書を基準に、本文のURLをセッションの経路に直す。
+ * @param revision 文書を何回目に読み込んだか。
+ */
+export function referencesFrom({ root, path }: SessionPage, revision = 1): References {
   const drive = driveOf(path)
 
   const parse = (url: string) => {
@@ -37,7 +40,11 @@ export function referencesFrom({ root, path }: SessionPage): References {
 
     image(url) {
       const target = parse(url)
-      if (target?.origin === localOrigin) return local('file', target)
+      if (target?.origin === localOrigin) {
+        // 同じURLの画像は、編集されていても、同じページの中では前に読み込んだものが使われる。
+        if (revision > 1) target.searchParams.append('revision', `${revision}`)
+        return local('file', target)
+      }
       if (target?.protocol === 'https:') return target.href
       return /^data:image\//i.test(url) ? url : null
     },
