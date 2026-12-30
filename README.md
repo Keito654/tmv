@@ -18,6 +18,8 @@
 
 文書の中の検索には、ブラウザーの標準の検索を使う。
 
+Mermaidの図では、数式、Font Awesomeのアイコン、ELKによる配置、手描き風の見た目を使えない。
+
 ### 対応予定
 - ファイルのグループ化
 - 目次パネル
@@ -55,6 +57,7 @@ irm https://raw.githubusercontent.com/Keito654/tmv/main/install.ps1 | iex
 - 管理者権限は要らない。
 - Macでは、macOS 14以降が要る。
 - Linuxでは、glibc 2.34以降（Ubuntu 22.04、Debian 12、RHEL 9など）が要る。Alpineなど、muslを使うものには対応しない。
+- 表示するブラウザーは、Chrome 126、Edge 126、Firefox 127、Safari 18以降が要る。
 - 導入先がPATHに含まれていなければ、設定に使うコマンドを表示する。
 
 削除するには、tmvで開いたページをすべて閉じてから、導入したファイルを消す。PATHに導入先を加えた場合は、その設定も消す。
