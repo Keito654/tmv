@@ -25,7 +25,7 @@ test('Shift_JISの文書と、そこからリンクしたShift_JISの文書を�
   await expect(page.getByText('申し込みの構成', { exact: true })).toBeVisible()
 })
 
-test('UTF-8の下書きを開いた後、Shift_JISで保存されたファイルを表示する', async ({ page, workspace }) => {
+test('UTF-8の下書きを開いた後、Shift_JISで保存されたファイルを表示する', { tag: '@all-os' }, async ({ page, workspace }) => {
   const file = workspace.write('a.md', latin1Bytes('# \x95\xDB\x91\xB6\x8D\xCF\x82\xDD\n'))
   const session = await openInput(workspace, ['-', `--stdin-filepath=${file}`], { input: '# 下書き\n' })
   await page.goto(session.url)
@@ -38,7 +38,7 @@ test('UTF-8の下書きを開いた後、Shift_JISで保存されたファイル
   await expectHeading(page, '保存した表')
 })
 
-test('標準入力のShift_JISを表示する', async ({ page, workspace }) => {
+test('標準入力のShift_JISを表示する', { tag: '@all-os' }, async ({ page, workspace }) => {
   const input = latin1Bytes('# \x95\x57\x8F\x80\x93\xFC\x97\xCD\x82\xCC\x95\x5C\n')
   await page.goto((await openInput(workspace, ['-'], { input })).url)
 
