@@ -50,7 +50,7 @@ Windows（x64）では、PowerShellで次のコマンドを実行する。`%LOCA
 irm https://raw.githubusercontent.com/Keito654/tmv/main/install.ps1 | iex
 ```
 
-- [Releases](https://github.com/Keito654/tmv/releases)の最新版をダウンロードし、チェックサムを確かめてから導入する。Releasesに何もないうちは、エラーになる。
+- [Releases](https://github.com/Keito654/tmv/releases)の最新版をダウンロードし、チェックサムを確かめてから導入する。
 - 更新するときも、同じコマンドを実行する。tmvで文書を開いたままでよい。
 - 管理者権限は要らない。
 - Macでは、macOS 14以降が要る。
@@ -65,4 +65,26 @@ rm ~/.local/bin/tmv
 
 ```powershell
 Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\tmv"
+```
+
+## 使い方
+
+```sh
+tmv a.md
+```
+
+既定のブラウザーで文書が開き、ターミナルはすぐ次の入力に戻る。ページを閉じると、tmvも数秒で終わる。ブラウザーの強制終了などで、閉じたことがtmvに伝わらなかったときは、1時間後に終わる。何度実行しても、それぞれが独立して開く。
+
+| オプション | 内容 |
+|---|---|
+| `--port <番号>` | 使うポートを指定する。省略すると、空いているポートを選ぶ |
+| `--no-open` | ブラウザーを開かず、URLだけを表示する |
+| `--help` | 使い方を表示する |
+| `--version` | バージョンを表示する |
+
+SSH先の文書を手元のブラウザーで読むには、ポート転送を使う。
+
+```sh
+ssh -L 8080:127.0.0.1:8080 <接続先>
+tmv --no-open --port 8080 a.md  # SSH先で実行し、表示されたURLを手元のブラウザーで開く
 ```
