@@ -26,6 +26,22 @@ internal static class LocalFile
         });
     }
 
+    /// <summary>ファイルの更新日時。ファイルがなければ <see cref="DateTime.MinValue"/>。</summary>
+    /// <param name="path">利用者がコマンドで指定したファイルの絶対パス。</param>
+    public static DateTime SavedAt(string path)
+    {
+        try
+        {
+            // パスで調べると、シンボリックリンクではリンク自身の日時になり、リンク先を保存しても変わらない。
+            using var file = OpenRead(path, documentPath: path);
+            return File.GetLastWriteTimeUtc(file.SafeFileHandle);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return DateTime.MinValue;
+        }
+    }
+
     /// <summary>
     /// ドライブのパスか、文書と同じホストのUNCパスか。UNCパスは、開くだけで相手のサーバーに接続し、
     /// 利用者の資格情報を送ることがあるので、本文に選ばせない。ファイルシステムに触れずに決める。
@@ -50,7 +66,7 @@ internal static class LocalFile
     };
 
     /// <summary>BOM付きUTF-16ならUTF-8に直し、UTF-8ならBOMを除いて返す。</summary>
-    public static async Task<Stream> AsUtf8Async(FileStream file)
+    public static async Task<Stream> AsUtf8Async(Stream file)
     {
         var head = new byte[3];
         var length = await file.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false);

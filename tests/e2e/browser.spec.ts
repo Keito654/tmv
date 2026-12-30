@@ -38,6 +38,16 @@ test('既定のブラウザーを、トークンを含まない1回限りのURL�
   expect((await page.request.get(launchUrl!)).status()).toBe(404)
 })
 
+test('引数がなくても、標準入力にパイプがつながっていれば、その内容を開く', async ({ page, workspace }) => {
+  const { env, openedUrls } = fakeOpener(workspace)
+
+  const result = await workspace.tmv([], { env, input: '# 下書き\n' })
+
+  expect(result).toMatchObject({ code: 0, stderr: '' })
+  await page.goto(openedUrls()[0]!)
+  await expect(page.getByRole('heading', { name: '下書き' })).toBeVisible()
+})
+
 test('--no-open ではブラウザーを開かない', async ({ workspace }) => {
   workspace.write('a.md', '# 文書A\n')
   const { env, openedUrls } = fakeOpener(workspace)

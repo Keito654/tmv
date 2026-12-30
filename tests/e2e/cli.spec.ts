@@ -11,7 +11,7 @@ for (const args of [[], ['--help']]) {
 
     expect(result).toMatchObject({ code: 0, stderr: '' })
     expect(result.stdout).toContain('使い方: tmv')
-    for (const option of ['--port', '--no-open', '--help', '--version']) expect(result.stdout).toContain(option)
+    for (const option of ['--port', '--stdin-filepath', '--no-open', '--help', '--version']) expect(result.stdout).toContain(option)
   })
 }
 
@@ -33,6 +33,12 @@ const failures: [name: string, args: string[], message: string][] = [
   ['数値でないポート', ['--port', 'abc', 'a.md'], '--port には1から65535までの番号'],
   ['範囲外のポート', ['--port=65536', 'a.md'], '--port には1から65535までの番号'],
   ['値のないポート', ['a.md', '--port'], '--port には1から65535までの番号'],
+  ['標準入力とファイル', ['-', 'b.md'], '標準入力とファイルを同時に開くことはできません'],
+  ['元のファイルとファイル', ['--stdin-filepath', 'a.md', 'b.md'], '標準入力とファイルを同時に開くことはできません'],
+  ['値のない元のファイル', ['-', '--stdin-filepath'], '--stdin-filepath には元のファイルのパス'],
+  ['空の元のファイル', ['--stdin-filepath='], '--stdin-filepath には元のファイルのパス'],
+  ['空白だけの元のファイル', ['--stdin-filepath', ' '], '--stdin-filepath には元のファイルのパス'],
+  ['元のファイルがフォルダー', ['--stdin-filepath', '.'], 'フォルダーは表示できません: .'],
 ]
 
 for (const [name, args, message] of failures) {
@@ -54,9 +60,11 @@ test('読めないファイルは、セッションを始めずにエラーに�
 
   const dangling = await workspace.tmv(['--no-open', 'dangling.md'])
   const secret = await workspace.tmv(['--no-open', 'secret.md'])
+  const secretDraft = await workspace.tmv(['--no-open', '--stdin-filepath', 'secret.md'], { input: '# 下書き\n' })
 
   expect(dangling).toEqual({ code: 1, stdout: '', stderr: 'ファイルが見つかりません: dangling.md\n' })
   expect(secret).toEqual({ code: 1, stdout: '', stderr: 'ファイルを読む権限がありません: secret.md\n' })
+  expect(secretDraft).toEqual(secret)
   expect(findTmv(workspace.folder)).toEqual([])
 })
 
