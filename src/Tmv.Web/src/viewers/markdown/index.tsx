@@ -3,12 +3,13 @@ import type { Viewer, ViewerProps } from '..'
 import { convertAlerts } from './alerts'
 import { renderCodeBlocks } from './codeBlocks'
 import { linkHeadings } from './headings'
+import { enlargeImages } from './images'
 import './markdown.css'
 import { resolveReferences } from './resolveReferences'
 import { sanitize } from './sanitize'
 import { toHtml } from './syntax'
 
-function MarkdownView({ source, references }: ViewerProps) {
+function MarkdownView({ source, references, zoom }: ViewerProps) {
   const article = useRef<HTMLElement>(null)
 
   useLayoutEffect(() => {
@@ -17,9 +18,10 @@ function MarkdownView({ source, references }: ViewerProps) {
     resolveReferences(body, references)
     linkHeadings(body)
     convertAlerts(body)
-    renderCodeBlocks(body)
+    renderCodeBlocks(body, { references, zoom })
+    enlargeImages(body, zoom)
     article.current!.replaceChildren(body)
-  }, [source, references])
+  }, [source, references, zoom])
 
   return <article ref={article} class="markdown-body" />
 }

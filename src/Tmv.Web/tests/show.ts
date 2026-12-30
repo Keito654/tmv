@@ -1,5 +1,5 @@
 import { createElement, render } from 'preact'
-import { afterEach } from 'vitest'
+import { afterEach, expect } from 'vitest'
 import { referencesFrom } from '../src/references'
 import { sessionPage } from '../src/sessionPage'
 import '../src/styles.css'
@@ -13,8 +13,16 @@ export function show(source: string, path = '/docs/a.md'): HTMLElement {
   container = document.body.appendChild(document.createElement('main'))
   const page = sessionPage(new URL(`http://127.0.0.1:1234/token/view${path}`))
   const { View } = viewerFor(page.fileName)
-  render(createElement(View, { source, references: referencesFrom(page) }), container)
+  render(createElement(View, { source, references: referencesFrom(page), zoom: () => {} }), container)
   return container.querySelector('article')!
+}
+
+/** 図をすべて描き終えてから、本文の要素を返す。 */
+export async function showDrawn(source: string, path?: string): Promise<HTMLElement> {
+  const article = show(source, path)
+  // 図の多い見本は、混んだCIで既定の1秒を超える。
+  await expect.poll(() => article.querySelector('[aria-busy]'), { timeout: 10_000 }).toBeNull()
+  return article
 }
 
 function clear() {

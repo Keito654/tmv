@@ -190,7 +190,8 @@ internal sealed class SessionServer : IAsyncDisposable
         context.Response.ContentLength = asset.Length;
         context.Response.Headers.ContentEncoding = "gzip";
         context.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
-        await asset.CopyToAsync(context.Response.Body);
+        // 既定では、資産の長さに合わせたバッファーを借り、使った長さの種類だけプールに残る。
+        await asset.CopyToAsync(context.Response.Body, 4096);
     }
 
     private async Task ServeFileAsync(HttpContext context, string encodedPath, Func<HttpContext, FileStream, Task> serve)

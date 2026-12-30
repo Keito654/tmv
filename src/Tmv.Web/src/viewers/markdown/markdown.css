@@ -19,7 +19,8 @@
   dl,
   table,
   pre,
-  details {
+  details,
+  .diagram {
     margin: 0 0 1rem;
   }
 
@@ -233,6 +234,51 @@
 
     &[align='left'] {
       padding-right: 20px;
+    }
+
+    &[role='button'] {
+      cursor: zoom-in;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent-emphasis);
+      outline-offset: 2px;
+    }
+  }
+
+  .diagram {
+    position: relative;
+
+    > svg {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      margin: 0 auto;
+      cursor: zoom-in;
+    }
+
+    > .icon-button {
+      position: absolute;
+      top: 0;
+      right: 0;
+    }
+
+    &:not(:hover, :focus-within) > .icon-button {
+      opacity: 0;
+    }
+
+    &[aria-busy='true'] > pre {
+      visibility: hidden;
+    }
+
+    > figcaption {
+      margin-bottom: 0.5rem;
+      color: var(--danger);
+    }
+
+    > pre mark {
+      background: var(--danger-emphasis);
+      color: #ffffff;
     }
   }
 

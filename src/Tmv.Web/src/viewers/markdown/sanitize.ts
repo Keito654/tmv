@@ -34,3 +34,19 @@ export function sanitize(html: string): DocumentFragment {
     ALLOW_UNKNOWN_PROTOCOLS: true,
   })!
 }
+
+/** Mermaidが描いたSVGにも、作者が書いた文字列が入るので、同じように検査する。 */
+export function sanitizeDrawing(svg: string): SVGSVGElement {
+  const drawing = purifier.sanitize(svg, {
+    RETURN_DOM_FRAGMENT: true,
+    USE_PROFILES: { svg: true },
+    // 動く矢印に使う。hrefを書き換えるanimateは、DOMPurifyが取り除く。
+    ADD_TAGS: ['animate'],
+    ADD_ATTR: ['from', 'to'],
+    FORBID_TAGS: ['style'],
+    FORBID_ATTR: ['xlink:href'],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_UNKNOWN_PROTOCOLS: true,
+  })!
+  return drawing.firstElementChild as SVGSVGElement
+}

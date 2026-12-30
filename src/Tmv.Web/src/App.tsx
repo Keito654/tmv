@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { keepPosition } from './position'
 import { referencesFrom } from './references'
 import type { SessionPage } from './sessionPage'
-import { type References, viewerFor } from './viewers'
+import { type ViewerProps, viewerFor, type Zoomable } from './viewers'
+import { Zoom } from './Zoom'
 
 type Content =
   | { state: 'loading' }
@@ -24,6 +25,7 @@ async function load(sourceUrl: string): Promise<Content> {
 
 export function App({ page }: { page: SessionPage }) {
   const [content, setContent] = useState<Content>({ state: 'loading' })
+  const [zoomed, setZoomed] = useState<Zoomable | null>(null)
   const main = useRef<HTMLElement>(null)
   const references = useMemo(() => referencesFrom(page), [page])
 
@@ -33,13 +35,18 @@ export function App({ page }: { page: SessionPage }) {
   }, [page])
 
   useLayoutEffect(() => {
-    if (content.state === 'ready') keepPosition(main.current!.firstElementChild!)
+    if (content.state === 'ready') keepPosition(main.current!.querySelector('article')!)
   }, [content.state])
 
-  return <main ref={main}>{view(content, page, references)}</main>
+  return (
+    <>
+      <main ref={main}>{view(content, page, { references, zoom: setZoomed })}</main>
+      {zoomed && <Zoom target={zoomed} onClose={() => setZoomed(null)} />}
+    </>
+  )
 }
 
-function view(content: Content, page: SessionPage, references: References) {
+function view(content: Content, page: SessionPage, props: Omit<ViewerProps, 'source'>) {
   switch (content.state) {
     case 'loading':
       return null
@@ -47,7 +54,7 @@ function view(content: Content, page: SessionPage, references: References) {
       return <p role="alert">{content.message}</p>
     case 'ready': {
       const { View } = viewerFor(page.fileName)
-      return <View source={content.source} references={references} />
+      return <View source={content.source} {...props} />
     }
   }
 }
