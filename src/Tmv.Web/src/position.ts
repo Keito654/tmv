@@ -34,23 +34,35 @@ export function keepPosition(content: HTMLElement): void {
   let resting: number | undefined
   /** 本文をずらしている量。キーやホイールで動かしている間だけ、`scrollBy` の代わりにずらす。 */
   let offset: number | undefined
+  /** 動かしているのは、先頭へ移るキー。 */
+  let toTop = false
 
   /** 本文の末尾が画面の下端に来る `scrollY`。 */
   const end = () => document.documentElement.scrollHeight - innerHeight
 
+  function slide(next: number) {
+    offset = next
+    // 本文だけをずらすと、末尾の余白が画面に入らないことがある。
+    content.parentElement!.style.translate = `0 ${next}px`
+  }
+
   /** 見えている所を `amount` だけ下へ動かす。 */
   function shift(amount: number) {
     // 1 px未満は、測るときの誤差。
-    if (Math.abs(amount) < 1) return
+    const needed = Math.abs(amount) < 1 ? 0 : amount
+    if (!needed && !offset) return
+    const target = Math.min(Math.max(scrollY - (offset ?? 0) + needed, 0), end())
     // 端数や、本文の端を越える量を渡すと、WebKitは違う所で止まる。
-    const current = scrollY - (offset ?? 0)
-    const pixels = Math.round(Math.min(Math.max(current + amount, 0), end()) - current)
-    if (!pixels) return
+    const pixels = Math.round(target - scrollY)
     if (offset === undefined) {
-      scrollBy(0, pixels)
+      if (pixels) scrollBy(0, pixels)
+    } else if (scrollY < 10) {
+      // 利用者のスクロールはもう進まないので、ずらしたままでは本文の先頭まで動かせない。
+      // WebKitは、キーを続けて押すと、先頭の数px手前で止まる。
+      slide(0)
+      scrollBy(0, toTop ? -scrollY : pixels)
     } else {
-      offset -= pixels
-      content.style.translate = `0 ${offset}px`
+      slide(-pixels)
     }
   }
 
@@ -66,8 +78,9 @@ export function keepPosition(content: HTMLElement): void {
   }
 
   /** WebKitの `scrollBy` は、キーで始まった滑らかなスクロールを止め、ホイールで動いた分を打ち消すことがある。 */
-  function glide() {
+  function glide({ key, metaKey }: Partial<KeyboardEvent>) {
     offset ??= 0
+    toTop = key === 'Home' || (key === 'ArrowUp' && metaKey === true)
     wait()
   }
 
@@ -84,7 +97,7 @@ export function keepPosition(content: HTMLElement): void {
   function rest(next: Position) {
     window.clearTimeout(resting)
     offset = undefined
-    content.style.translate = ''
+    content.parentElement!.style.translate = ''
     hold(next)
     history.replaceState(next, '')
   }
