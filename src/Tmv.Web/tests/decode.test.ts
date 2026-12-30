@@ -47,6 +47,6 @@ describe('壊れた文書', () => {
   })
 
   test('UTF-8でもShift_JISでも読めなければ、UTF-8として読む', () => {
-    expect(decodeText(latin1Bytes('caf\xE9 au lait'))).toBe('caf\u{fffd} au lait')
+    expect(decodeText(latin1Bytes('r\xE9sum\xE9 du caf\xE9'))).toBe('r\u{fffd}sum\u{fffd} du caf\u{fffd}')
   })
 })
