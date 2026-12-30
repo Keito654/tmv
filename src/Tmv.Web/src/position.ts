@@ -106,12 +106,16 @@ export function keepPosition(content: HTMLElement): void {
 
   for (const type of ['keydown', 'wheel']) addEventListener(type, glide, { passive: true })
   addEventListener('scroll', follow)
-  new ResizeObserver(() => hold(position)).observe(content)
+  const resizes = new ResizeObserver(() => hold(position))
+  resizes.observe(content)
   new MutationObserver((records) => {
     const elements = (nodes: 'removedNodes' | 'addedNodes') =>
       records.flatMap((record) => [...record[nodes]]).filter((node) => node instanceof Element)
     position = { ...position, path: trace(position.path, elements('removedNodes'), elements('addedNodes')) }
     settle()
+    // 画像が次のフレームより先に届き、前と同じ大きさに戻ると、通知が来ない。見張り直すと、必ず1回来る。
+    resizes.unobserve(content)
+    resizes.observe(content)
   }).observe(content, { childList: true })
   // スクロールが止まる前に離れても、位置を残す。`pagehide` では遅く、WebKitは移った先の履歴に書き込む。
   addEventListener('beforeunload', settle)

@@ -156,6 +156,36 @@ test.describe('読み直し', () => {
     await expect.poll(top).toBe(before)
   })
 
+  for (const [result, image] of [
+    ['届いて', '![図](図.svg)'],
+    ['読み込めないと分かって', '<img src="ない.png" alt="図" height="300">'],
+  ]) {
+    test(`画像がすぐに${result}、本文が元の高さに戻っても、読んでいた所を保つ`, async ({ page, workspace }) => {
+      workspace.write('図.svg', square(300))
+      workspace.write('a.md', `${image}\n\n${paragraphs('前')}\n## 読んでいる節\n\n${paragraphs('後')}`)
+      await page.goto((await workspace.open('a.md')).url)
+      await expect(page.getByAltText('図')).toHaveJSProperty('complete', true)
+      const heading = page.getByRole('heading', { name: '読んでいる節' })
+      await heading.evaluate((element) => scrollBy(0, element.getBoundingClientRect().top - 100))
+      await nextFrame(page)
+
+      // 次のフレームより先に結果が出るように、それまで描画を止める。
+      await page.evaluate(
+        () =>
+          document.startViewTransition(async () => {
+            const finished = new Promise((resolve) => {
+              for (const type of ['load', 'error']) document.addEventListener(type, resolve, { capture: true, once: true })
+            })
+            document.querySelector<HTMLElement>('[title="ファイルを読み直す"]')!.click()
+            await finished
+          }).finished,
+      )
+
+      const top = await heading.evaluate((element) => element.getBoundingClientRect().top)
+      expect(Math.abs(top - 100)).toBeLessThan(2)
+    })
+  }
+
   test('同じ文章が繰り返される文書を、動かした直後に読み直しても、読んでいた所を保つ', async ({ page, workspace }) => {
     const sections = (name: string) => Array.from({ length: 30 }, (_, i) => `## ${name}${i}\n\n次のとおりです。\n\n${name}の説明 ${i}\n`).join('\n')
     workspace.write('a.md', sections('節'))
