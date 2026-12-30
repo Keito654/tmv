@@ -35,23 +35,35 @@ export function keepPosition(content: HTMLElement): void {
   let resting: number | undefined
   /** 本文をずらしている量。キーやホイールで動かしている間だけ、`scrollBy` の代わりにずらす。 */
   let offset: number | undefined
+  /** 動かしているのは、先頭へ移るキー。 */
+  let toTop = false
 
   /** 本文の末尾が画面の下端に来る `scrollY`。 */
   const end = () => document.documentElement.scrollHeight - innerHeight
 
+  function slide(next: number) {
+    offset = next
+    // 本文だけをずらすと、末尾の余白が画面に入らないことがある。
+    content.parentElement!.style.translate = `0 ${next}px`
+  }
+
   /** 見えている所を `amount` だけ下へ動かす。 */
   function shift(amount: number) {
     // 1 px未満は、測るときの誤差。
-    if (Math.abs(amount) < 1) return
+    const needed = Math.abs(amount) < 1 ? 0 : amount
+    if (!needed && !offset) return
+    const target = Math.min(Math.max(scrollY - (offset ?? 0) + needed, 0), end())
     // 端数や、本文の端を越える量を渡すと、WebKitは違う所で止まる。
-    const current = scrollY - (offset ?? 0)
-    const pixels = Math.round(Math.min(Math.max(current + amount, 0), end()) - current)
-    if (!pixels) return
+    const pixels = Math.round(target - scrollY)
     if (offset === undefined) {
-      scrollBy(0, pixels)
+      if (pixels) scrollBy(0, pixels)
+    } else if (scrollY < 10) {
+      // 利用者のスクロールはもう進まないので、ずらしたままでは本文の先頭まで動かせない。
+      // WebKitは、キーを続けて押すと、先頭の数px手前で止まる。
+      slide(0)
+      scrollBy(0, toTop ? -scrollY : pixels)
     } else {
-      offset -= pixels
-      content.style.translate = `0 ${offset}px`
+      slide(-pixels)
     }
   }
 
@@ -67,8 +79,9 @@ export function keepPosition(content: HTMLElement): void {
   }
 
   /** WebKitの `scrollBy` は、キーで始まった滑らかなスクロールを止め、ホイールで動いた分を打ち消すことがある。 */
-  function glide() {
+  function glide({ key, metaKey }: Partial<KeyboardEvent>) {
     offset ??= 0
+    toTop = key === 'Home' || (key === 'ArrowUp' && metaKey === true)
     wait()
   }
 
@@ -91,7 +104,7 @@ export function keepPosition(content: HTMLElement): void {
   function rest(next: Position) {
     window.clearTimeout(resting)
     offset = undefined
-    content.style.translate = ''
+    content.parentElement!.style.translate = ''
     hold(next)
     history.replaceState(next, '')
   }
@@ -131,9 +144,14 @@ export function keepPosition(content: HTMLElement): void {
   addEventListener(
     'click',
     ({ target }) => {
+      // 本文を替えるボタンもあるので、どこを押しても、動かした分を先に取り込む。
       follow()
-      // 押した所を動かさない。画面の上端で切れた `<summary>` を押しても、開いた中身が見える。
-      rest(content.contains(target as Node) ? positionOf(target as Element, content) : position)
+      const pressed = (target as Element).closest('a, summary')
+      if (!pressed) return
+      // 押した見出しを動かさない。画面の上端で切れていても、開いた中身が見える。
+      // 上へ通り過ぎた見出しも、フォーカスが残っていれば、Spaceで押される。
+      const isShown = pressed.matches('summary') && pressed.getBoundingClientRect().bottom > 0
+      rest(isShown ? positionOf(pressed, content) : position)
     },
     true,
   )
@@ -155,8 +173,20 @@ function currentPosition(element: Element, path: number[] = []): Position {
   let position = { path, top: element.getBoundingClientRect().top }
   // 1 px未満は、測るときの誤差。図の中の要素は、描画が終わるまで存在しない。
   if (position.top > -1 || element instanceof SVGElement) return position
-  for (const [index, child] of Array.from(element.children).entries()) {
-    if (child.getBoundingClientRect().bottom <= 0 || !child.checkVisibility()) continue
+  const { children } = element
+  const isAbove = (index: number) => children[index]!.getBoundingClientRect().bottom <= 0
+  let index = 0
+  if (element.matches('code')) {
+    // 色分けした長いコードには、上から順に並ぶ何万もの子がある。
+    for (let end = children.length; index < end; ) {
+      const middle = (index + end) >> 1
+      if (isAbove(middle)) index = middle + 1
+      else end = middle
+    }
+  }
+  for (; index < children.length; index++) {
+    const child = children[index]!
+    if (isAbove(index) || !child.checkVisibility()) continue
     position = currentPosition(child, [...path, index])
     if (position.top > -1) break
   }

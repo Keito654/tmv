@@ -231,10 +231,16 @@ test.describe('読み直し', () => {
     workspace.write('a.md', sections('別の章') + sections('節'))
 
     // 画面の中で始まる最初の要素は、どの節にもある文章。
-    await heading.evaluate((element) => {
-      scrollBy(0, element.getBoundingClientRect().top + 10)
-      document.querySelector<HTMLElement>('[title="ファイルを読み直す"]')!.click()
-    })
+    // `scroll` が届くより先に本文が替わるように、それまで描画を止める。
+    await heading.evaluate(
+      (element) =>
+        document.startViewTransition(async () => {
+          const replaced = new Promise((resolve) => new MutationObserver(resolve).observe(element.parentElement!, { childList: true }))
+          scrollBy(0, element.getBoundingClientRect().top + 10)
+          document.querySelector<HTMLElement>('[title="ファイルを読み直す"]')!.click()
+          await replaced
+        }).finished,
+    )
 
     await expect(page.getByText('読み直しました')).toBeVisible()
     await expect.poll(() => heading.evaluate((element) => Math.abs(element.getBoundingClientRect().top + 10))).toBeLessThan(2)
