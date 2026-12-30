@@ -64,13 +64,18 @@ internal static partial class Terminal
     private static partial int ControlDescriptor(int descriptor, int command);
 
     public static bool TryWriteLine(string text) =>
-        TryWriteLine(text, Console.IsOutputRedirected, Console.OpenStandardOutputHandle, Console.OpenStandardOutput, () => Console.Out);
+        TryWriteLine(
+            text, CodePage, Console.IsOutputRedirected,
+            Console.OpenStandardOutputHandle, Console.OpenStandardOutput, () => Console.Out);
 
+    /// <summary>標準入力に内容をつなぐのはプログラムなので、エラーはコンソールのコードページによらずUTF-8で渡す。</summary>
     public static bool TryWriteErrorLine(string text) =>
-        TryWriteLine(text, Console.IsErrorRedirected, Console.OpenStandardErrorHandle, Console.OpenStandardError, () => Console.Error);
+        TryWriteLine(
+            text, HasInput ? Encoding.UTF8 : CodePage, Console.IsErrorRedirected,
+            Console.OpenStandardErrorHandle, Console.OpenStandardError, () => Console.Error);
 
     private static bool TryWriteLine(
-        string text, bool redirected, Func<SafeFileHandle> openHandle, Func<Stream> openStream, Func<TextWriter> console)
+        string text, Encoding encoding, bool redirected, Func<SafeFileHandle> openHandle, Func<Stream> openStream, Func<TextWriter> console)
     {
         try
         {
@@ -84,7 +89,7 @@ internal static partial class Terminal
             }
 
             // StreamWriterはUTF-8のときに先頭へBOMを付け、取り込んだURLを壊すので、バイト列を書く。
-            var line = CodePage.GetBytes(text + Environment.NewLine);
+            var line = encoding.GetBytes(text + Environment.NewLine);
             using var handle = openHandle();
             if (handle.Type is FileHandleType.Pipe or FileHandleType.Socket)
             {
