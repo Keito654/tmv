@@ -60,4 +60,16 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="WriteNotices" AfterTargets="Publish">
+    <PropertyGroup>
+      <NativeFileList>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)bundled-files.txt</NativeFileList>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(NativeFileList)"
+                      Lines="@(IlcReference->'%(FullPath)');@(NativeLibrary->'%(FullPath)')"
+                      Overwrite="true" />
+    <Exec Command="node packaging/notices.ts &quot;$(PublishDir)THIRD-PARTY-NOTICES.txt&quot; &quot;$(WebDist).vite/bundled-files.txt&quot; &quot;$(NativeFileList)&quot;"
+          WorkingDirectory="$(RepoRoot)" />
+    <Copy SourceFiles="$(RepoRoot)LICENSE" DestinationFolder="$(PublishDir)" />
+  </Target>
+
 </Project>

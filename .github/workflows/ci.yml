@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # release.yml が、公開する前に呼ぶ。
+  workflow_call:
 
 permissions:
   contents: read

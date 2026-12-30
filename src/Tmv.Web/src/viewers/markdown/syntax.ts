@@ -105,6 +105,7 @@ function footnotes(markdown: MarkdownIt) {
   markdown.use(footnote)
   // `^[本文中に書く脚注]` はGitHubにない。
   markdown.disable('footnote_inline')
+  markdown.use(footnoteNames)
 
   /** 脚注の番号と、同じ脚注への何回目の参照か。どちらも1から数える。 */
   const read = (token: Token | undefined) => {
@@ -129,6 +130,57 @@ function footnotes(markdown: MarkdownIt) {
       return ` <a href="#fnref-${reference}" data-footnote-backref aria-label="本文の${reference}に戻る">${label}</a>`
     },
   } satisfies MarkdownIt['renderer']['rules'])
+}
+
+/** markdown-it-footnote が `env.footnotes` に置く値。`refs` は名前から番号を引く。まだ参照のない定義は -1 になる。 */
+interface Footnotes {
+  refs: Record<string, number>
+  list?: { label: string; count: number }[]
+}
+
+/**
+ * 脚注の参照と定義を、GitHubと同じ決まりで結び付ける。結び付かない定義は画面に出ないので、本文が消えて見える。
+ * 標準の規則は、名前の文字をそのまま比べ、`^` を含む名前の定義を読まず、同じ名前では後の定義を使う。
+ */
+function footnoteNames({ core, inline, utils }: MarkdownIt) {
+  // `ı` と `i` は、GitHubと同じく別の文字のまま残す。先頭の `:` は、組み込みのプロパティとの重なりを防ぐ。
+  const nameOf = (label: string) => ':' + utils.unescapeAll(label).split('ı').map(utils.normalizeReference).join('ı')
+
+  // 定義の名前にある `^` を、原文には残っていないU+0000に替えて、標準の規則に読ませる。
+  // 名前の前には、引用とリストの記号が付くことがある。
+  core.ruler.before('block', 'footnote_carets', (state) => {
+    const definition = /^([ \t>*+\d.)-]*\[\^)([^ \t\n[\]]+)(?=\]:)/gm
+    state.src = state.src.replace(definition, (_, start: string, label: string) => start + label.replaceAll('^', '\0'))
+  })
+
+  core.ruler.after('block', 'footnote_names', ({ tokens, env }) => {
+    const refs: Footnotes['refs'] = {}
+    env.footnotes = { refs } satisfies Footnotes
+    for (const token of tokens) {
+      token.content = token.content.replaceAll('\0', '^')
+      if (token.type !== 'footnote_reference_open') continue
+      const name = nameOf(String(token.meta!.label).replaceAll('\0', '^'))
+      // 2つ目からの定義は、参照できない空の名前にする。
+      token.meta = { label: name in refs ? '' : name }
+      refs[name] = -1
+    }
+  })
+
+  inline.ruler.at('footnote_ref', (state, silent) => {
+    const label = /^\[\^([^[\]]+)\]/.exec(state.src.slice(state.pos, state.posMax))?.[1]
+    if (!label) return false
+    const footnotes = state.env.footnotes as Footnotes
+    const name = nameOf(label)
+    let id = footnotes.refs[name]
+    if (id === undefined) return false
+    if (!silent) {
+      const list = (footnotes.list ??= [])
+      if (id < 0) id = footnotes.refs[name] = list.push({ label: name, count: 0 }) - 1
+      state.push('footnote_ref', '', 0).meta = { id, subId: list[id]!.count++ }
+    }
+    state.pos += `[^${label}]`.length
+    return true
+  })
 }
 
 /** 言語名を `<pre lang>` で渡す。`ts:src/a.ts` や `rust,ignore` に続く情報は、GitHubと同じく言語名に含めない。 */

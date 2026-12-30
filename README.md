@@ -38,4 +38,31 @@
 
 ## インストール
 
-`irm`, `curl`によるインストール
+macOS（Apple Silicon）とLinux（x64）では、次のコマンドを実行する。`~/.local/bin/tmv` に入る。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Keito654/tmv/main/install.sh | sh
+```
+
+Windows（x64）では、PowerShellで次のコマンドを実行する。`%LOCALAPPDATA%\Programs\tmv\tmv.exe` に入る。
+
+```powershell
+irm https://raw.githubusercontent.com/Keito654/tmv/main/install.ps1 | iex
+```
+
+- [Releases](https://github.com/Keito654/tmv/releases)の最新版をダウンロードし、チェックサムを確かめてから導入する。Releasesに何もないうちは、エラーになる。
+- 更新するときも、同じコマンドを実行する。tmvで文書を開いたままでよい。
+- 管理者権限は要らない。
+- Macでは、macOS 14以降が要る。
+- Linuxでは、glibc 2.34以降（Ubuntu 22.04、Debian 12、RHEL 9など）が要る。Alpineなど、muslを使うものには対応しない。
+- 導入先がPATHに含まれていなければ、設定に使うコマンドを表示する。
+
+削除するには、tmvで開いたページをすべて閉じてから、導入したファイルを消す。PATHに導入先を加えた場合は、その設定も消す。
+
+```sh
+rm ~/.local/bin/tmv
+```
+
+```powershell
+Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\tmv"
+```
