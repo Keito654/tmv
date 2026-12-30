@@ -1,7 +1,7 @@
 import { expect, type Page, test as base } from '@playwright/test'
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { createTemporaryFolder, findTmv, isRunning, type Result, run, tmvPath } from './processes.ts'
+import { createTemporaryFolder, findTmv, isRunning, type Result, run, type RunOptions, tmvPath } from './processes.ts'
 
 export { expect }
 
@@ -28,7 +28,7 @@ export class Workspace {
     cpSync(path.join(import.meta.dirname, '../../samples'), this.folder, { recursive: true })
   }
 
-  tmv(args: readonly string[], options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): Promise<Result> {
+  tmv(args: readonly string[], options: RunOptions = {}): Promise<Result> {
     return run(tmvPath, args, { cwd: this.folder, ...options })
   }
 

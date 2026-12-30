@@ -40,3 +40,15 @@ for (const [codePage, encoding] of [[932, 'shift_jis'], [65001, 'utf-8']] as con
     expect(read('err.txt')).toMatch(/^ファイルが見つかりません: missing\.md/)
   })
 }
+
+test('標準入力がパイプなら、リダイレクトしたエラーは、コードページによらずUTF-8で書く', { tag: '@all-os' }, async ({ workspace }) => {
+  await runInConsole(
+    workspace,
+    'chcp 932 > nul\r\necho a | tmv missing.md 2> missing.txt\r\necho a | tmv --unknown 2> unknown.txt',
+  )
+
+  const read = (name: string) =>
+    new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path.join(workspace.folder, name)))
+  expect(read('missing.txt')).toMatch(/^ファイルが見つかりません: missing\.md/)
+  expect(read('unknown.txt')).toMatch(/^不明なオプションです: --unknown/)
+})

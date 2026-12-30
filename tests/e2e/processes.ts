@@ -15,18 +15,24 @@ export interface Result {
   stderr: string
 }
 
+export interface RunOptions {
+  cwd?: string
+  env?: NodeJS.ProcessEnv
+  /** 標準入力に渡す内容。`null` なら、つないだまま何も書かず、閉じもしない。省略すると、何もつながない。 */
+  input?: string | Buffer | null
+}
+
 /** 出力のパイプがすべて閉じるまで待つ。切り離したプロセスがパイプを掴んでいれば戻らない。 */
-export function run(
-  command: string,
-  args: readonly string[],
-  options: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
-): Promise<Result> {
+export function run(command: string, args: readonly string[], { input, ...options }: RunOptions = {}): Promise<Result> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(command, args, { ...options, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
-    child.stdout.setEncoding('utf8').on('data', (chunk) => (stdout += chunk))
-    child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk))
+    child.stdout!.setEncoding('utf8').on('data', (chunk) => (stdout += chunk))
+    child.stderr!.setEncoding('utf8').on('data', (chunk) => (stderr += chunk))
+    // 相手は、読まずに終わってもよい。
+    child.stdin?.on('error', () => {})
+    if (input !== null) child.stdin?.end(input)
     child.on('error', reject)
     child.on('close', (code) => resolve({ code, stdout, stderr }))
   })

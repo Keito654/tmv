@@ -26,11 +26,13 @@ internal sealed class SessionServer : IAsyncDisposable
     private readonly string token = NewSecret();
     private readonly byte[] page;
     private readonly string documentPath;
+    private Draft? draft;
     private string? launchCode = NewSecret();
 
-    private SessionServer(string documentPath, int port, TimeProvider time)
+    private SessionServer(string documentPath, int port, Draft? draft, TimeProvider time)
     {
         this.documentPath = documentPath;
+        this.draft = draft;
         page = LoadPage(token);
         lifetime = new SessionLifetime(time);
 
@@ -59,9 +61,10 @@ internal sealed class SessionServer : IAsyncDisposable
     private string DocumentUrlPath => $"/{token}/view/{FileUrl.FromPath(documentPath)}";
 
     /// <param name="port">0なら空いているポートを選ぶ。</param>
-    public static async Task<SessionServer> StartAsync(string documentPath, int port, TimeProvider time)
+    /// <param name="draft">元のファイルが保存されるまで、文書の代わりに返す内容。</param>
+    public static async Task<SessionServer> StartAsync(string documentPath, int port, Draft? draft, TimeProvider time)
     {
-        var server = new SessionServer(documentPath, port, time);
+        var server = new SessionServer(documentPath, port, draft, time);
         try
         {
             await server.app.StartAsync();
@@ -144,7 +147,7 @@ internal sealed class SessionServer : IAsyncDisposable
         return (request.Method, route) switch
         {
             ("GET", ["view", _]) => ServePageAsync(context),
-            ("GET", ["doc", var path]) => ServeFileAsync(context, path, ServeDocumentAsync),
+            ("GET", ["doc", var path]) => ServeDocumentAsync(context, path),
             ("GET", ["file", var path]) => ServeFileAsync(context, path, ServeRawAsync),
             ("GET", ["assets", var name]) => ServeAssetAsync(context, name),
             ("GET", ["presence"]) => TrackPresenceAsync(context),
@@ -194,6 +197,38 @@ internal sealed class SessionServer : IAsyncDisposable
         await asset.CopyToAsync(context.Response.Body, 4096);
     }
 
+    private Task ServeDocumentAsync(HttpContext context, string encodedPath) =>
+        FileUrl.ToPath(encodedPath) == documentPath && UnsavedDraft() is { } unsaved
+            ? ServeTextAsync(context, new MemoryStream(unsaved.Content))
+            : ServeFileAsync(context, encodedPath, ServeTextAsync);
+
+    /// <summary>文書の代わりに見せる下書き。元のファイルが保存されたら捨て、その後でファイルが消えても戻さない。</summary>
+    private Draft? UnsavedDraft()
+    {
+        var unsaved = draft;
+        if (unsaved?.FileSavedAt is not { } before)
+        {
+            return unsaved;
+        }
+
+        try
+        {
+            var savedAt = LocalFile.SavedAt(documentPath);
+            // 古い版を書き戻しても保存なので、新しいかどうかでは決めない。
+            if (savedAt != before && savedAt != DateTime.MinValue)
+            {
+                unsaved = draft = null;
+            }
+
+            return unsaved;
+        }
+        catch (Exception e) when (LocalFile.IsReadError(e))
+        {
+            // 保存されたかどうか分からない。下書きは残したまま、ファイルを開けない理由を見せる。
+            return null;
+        }
+    }
+
     private async Task ServeFileAsync(HttpContext context, string encodedPath, Func<HttpContext, FileStream, Task> serve)
     {
         if (FileUrl.ToPath(encodedPath) is not { } path)
@@ -214,10 +249,10 @@ internal sealed class SessionServer : IAsyncDisposable
         }
     }
 
-    private static async Task ServeDocumentAsync(HttpContext context, FileStream file)
+    private static async Task ServeTextAsync(HttpContext context, Stream content)
     {
         context.Response.ContentType = "text/plain; charset=utf-8";
-        await using var text = await LocalFile.AsUtf8Async(file);
+        await using var text = await LocalFile.AsUtf8Async(content);
         await text.CopyToAsync(context.Response.Body);
     }
 
