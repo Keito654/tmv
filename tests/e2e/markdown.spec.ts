@@ -213,6 +213,27 @@ test.describe('リンク', () => {
     await expect.poll(top).toBe(16)
   })
 
+  test('見出しに着いた後、上の本文が縮んでから同じフレームで元の高さに戻っても、見出しを見せ続ける', async ({ page, workspace }) => {
+    const text = '段落\n\n'.repeat(60)
+    const file = workspace.write('a.md', `<div>\n\n${text}</div>\n\n${text}## 節\n\n${text}`)
+    await page.goto(`${(await workspace.open(file)).url}#節`)
+    const top = () => page.getByRole('heading', { name: '節' }).evaluate((element) => Math.round(element.getBoundingClientRect().top))
+    await expect.poll(top).toBe(16)
+
+    // 図が次々に描かれるときと同じように、中身を入れ替え、続きを入れる前に大きさを測る。
+    await page.evaluate(async () => {
+      const above = document.querySelector('article div')!
+      const content = [...above.children]
+      above.replaceChildren()
+      document.body.getBoundingClientRect()
+      await null
+      above.replaceChildren(...content)
+    })
+    await nextFrame(page)
+
+    expect(await top()).toBe(16)
+  })
+
   test('1 pxずつゆっくり動かしても、引き戻さない', async ({ page, workspace }) => {
     await page.goto((await workspace.open('github.md')).url)
     await expect(page.getByRole('heading', { name: 'GitHub記法' })).toBeVisible()

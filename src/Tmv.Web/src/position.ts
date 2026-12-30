@@ -82,6 +82,12 @@ export function keepPosition(content: HTMLElement): void {
     wait()
   }
 
+  /** 本文が縮むと、ブラウザーが末尾に合わせて動かすことがある。その後で伸びると、利用者が動かした分と区別できないので、縮んだ時点で合わせる。 */
+  function adjust() {
+    follow()
+    hold(position)
+  }
+
   function rest(next: Position) {
     window.clearTimeout(resting)
     offset = undefined
@@ -117,6 +123,9 @@ export function keepPosition(content: HTMLElement): void {
     resizes.unobserve(content)
     resizes.observe(content)
   }).observe(content, { childList: true })
+  // 図と画像は、次のフレームまでに、いくつも替わることがある。
+  new MutationObserver(adjust).observe(content, { childList: true, subtree: true })
+  content.addEventListener('load', adjust, true)
   // スクロールが止まる前に離れても、位置を残す。`pagehide` では遅く、WebKitは移った先の履歴に書き込む。
   addEventListener('beforeunload', settle)
   addEventListener(

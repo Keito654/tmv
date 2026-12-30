@@ -98,6 +98,42 @@ test('テーマで変わる `<picture>` を、選んだテーマに合わせる'
   await expect.poll(shown).toMatch(/dark\.svg$/)
 })
 
+test('テーマで `<picture>` の高さが入れ替わっても、読んでいる所を保つ', async ({ page, workspace }) => {
+  const sizes = { '前・明': 900, '前・暗': 100, '後・明': 100, '後・暗': 900 }
+  for (const [name, height] of Object.entries(sizes)) {
+    workspace.write(`${name}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="${height}"/>`)
+  }
+  const picture = (name: string) =>
+    `<picture><source media="(prefers-color-scheme: dark)" srcset="${name}・暗.svg"><img src="${name}・明.svg" alt="${name}"></picture>\n\n`
+  workspace.write('a.md', `${picture('前')}${picture('後')}${'段落\n\n'.repeat(60)}## 節\n\n${'段落\n\n'.repeat(5)}`)
+  await page.goto((await workspace.open('a.md')).url)
+  await expect(page.getByAltText('前')).toHaveJSProperty('naturalHeight', 900)
+  await expect(page.getByAltText('後')).toHaveJSProperty('naturalHeight', 100)
+  const heading = page.getByRole('heading', { name: '節' })
+  const top = () => heading.evaluate((element) => Math.round(element.getBoundingClientRect().top))
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+  await nextFrame(page)
+  const before = await top()
+
+  // 低くなる画像が先に届き、高くなる画像が届くまで描画しない。
+  await page.route('**/後・暗.svg', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await route.continue()
+  })
+  await page.evaluate(
+    () =>
+      document.startViewTransition(async () => {
+        const loaded = [...document.images].map((image) => new Promise((resolve) => image.addEventListener('load', resolve, { once: true })))
+        document.querySelector<HTMLElement>('[title="ダークテーマにする"]')!.click()
+        await loaded[0]
+        document.body.getBoundingClientRect()
+        await loaded[1]
+      }).finished,
+  )
+
+  expect(await top()).toBe(before)
+})
+
 test.describe('本文の幅', () => {
   const contentWidth = async (page: Page) => (await page.getByRole('article').boundingBox())!.width
 
