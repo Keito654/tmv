@@ -137,6 +137,24 @@ test.describe('リンク', () => {
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(300)
   })
 
+  test('見出しから動かした位置に、「戻る」の後の「進む」で戻る', async ({ page, workspace }) => {
+    const text = '段落\n\n'.repeat(60)
+    const file = workspace.write('a.md', `[節へ](#節)\n\n${text}## 節\n\n${text}`)
+    await page.goto((await workspace.open(file)).url)
+    const link = page.getByRole('link', { name: '節へ' })
+    const top = () => page.getByRole('heading', { name: '節' }).evaluate((element) => Math.round(element.getBoundingClientRect().top))
+    await link.click()
+    await expect.poll(top).toBe(16)
+
+    await page.evaluate(() => scrollBy(0, 200))
+    await page.waitForTimeout(500)
+    await page.goBack()
+    await expect(link).toBeInViewport()
+    await page.goForward()
+
+    await expect.poll(top).toBe(-184)
+  })
+
   test('ブラウザーが、取っておいた文書を先頭から見せても、離れた位置に戻す', async ({ page, workspace }) => {
     await page.goto((await workspace.open('github.md')).url)
     await page.getByRole('heading', { name: '脚注' }).click()
