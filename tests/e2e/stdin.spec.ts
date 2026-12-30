@@ -1,28 +1,14 @@
 import { spawn } from '@lydell/node-pty'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
-import type { APIRequestContext, Page } from '@playwright/test'
-import { isWindows, run, type RunOptions, tmvPath } from './processes.ts'
-import { expect, test, type Session, type Workspace } from './test.ts'
-
-/** ブラウザーを開かずに、標準入力の内容を表示するセッションを始める。 */
-async function openInput(workspace: Workspace, args: string[], options: RunOptions): Promise<Session> {
-  const result = await workspace.tmv(['--no-open', ...args], options)
-  expect(result).toMatchObject({ code: 0, stderr: '' })
-  return workspace.session(result.stdout.trim())
-}
+import type { APIRequestContext } from '@playwright/test'
+import { isWindows, run, tmvPath } from './processes.ts'
+import { expect, expectHeading, openInput, reload, test, type Session } from './test.ts'
 
 async function readDocument(request: APIRequestContext, { url }: Session): Promise<string> {
   const response = await request.get(url.replace('/view/', '/doc/'))
   expect(response.status()).toBe(200)
   return response.text()
-}
-
-const expectHeading = (page: Page, name: string) => expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
-
-async function reload(page: Page) {
-  await page.getByRole('button', { name: 'ファイルを読み直す' }).click()
-  await expect(page.getByText('読み直しました')).toBeVisible()
 }
 
 test('元のファイルが保存されるまでは標準入力の内容を、保存された後はファイルを表示する', { tag: '@all-os' }, async ({ page, workspace }) => {
