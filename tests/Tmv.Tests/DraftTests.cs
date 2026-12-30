@@ -109,14 +109,14 @@ public class DraftTests
 
     [Theory]
     [MemberData(nameof(HttpTests.Encodings), MemberType = typeof(HttpTests))]
-    public async Task Draft_is_returned_as_utf8_without_bom(string name, byte[] content)
+    public async Task Draft_is_returned_without_changing_its_bytes(string name, byte[] content)
     {
         await using var session = await TestSession.StartAsync($"{name}.md", draft: new Draft(content, null));
 
         using var response = await session.GetAsync("doc", session.PathOf($"{name}.md"));
 
-        Assert.Equal("text/plain; charset=utf-8", response.Content.Headers.ContentType!.ToString());
-        Assert.Equal("# 見出し\n"u8.ToArray(), await response.Content.ReadAsByteArrayAsync(Cancellation));
+        Assert.Equal("application/octet-stream", response.Content.Headers.ContentType!.ToString());
+        Assert.Equal(content, await response.Content.ReadAsByteArrayAsync(Cancellation));
     }
 
     [Fact]

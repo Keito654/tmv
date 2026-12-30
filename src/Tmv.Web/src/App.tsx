@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { copyHtml, copyMarkdown, copyText } from './clipboard'
+import { decodeText } from './decode'
 import { Notice, type Result } from './Notice'
 import { matchPictures } from './pictures'
 import { keepPosition } from './position'
@@ -17,9 +18,8 @@ async function fetchSource(url: string): Promise<string> {
   const response = await fetch(url).catch(() => {
     throw new Error('tmvに接続できません。セッションが終了している場合は、もう一度 tmv を実行してください。')
   })
-  const text = await response.text()
-  if (!response.ok) throw new Error(text)
-  return text
+  if (!response.ok) throw new Error(await response.text())
+  return decodeText(await response.arrayBuffer())
 }
 
 export function App({ page }: { page: SessionPage }) {

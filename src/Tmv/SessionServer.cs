@@ -199,8 +199,8 @@ internal sealed class SessionServer : IAsyncDisposable
 
     private Task ServeDocumentAsync(HttpContext context, string encodedPath) =>
         FileUrl.ToPath(encodedPath) == documentPath && UnsavedDraft() is { } unsaved
-            ? ServeTextAsync(context, new MemoryStream(unsaved.Content))
-            : ServeFileAsync(context, encodedPath, ServeTextAsync);
+            ? ServeBytesAsync(context, new MemoryStream(unsaved.Content))
+            : ServeFileAsync(context, encodedPath, ServeBytesAsync);
 
     /// <summary>文書の代わりに見せる下書き。元のファイルが保存されたら捨て、その後でファイルが消えても戻さない。</summary>
     private Draft? UnsavedDraft()
@@ -249,11 +249,10 @@ internal sealed class SessionServer : IAsyncDisposable
         }
     }
 
-    private static async Task ServeTextAsync(HttpContext context, Stream content)
+    private static Task ServeBytesAsync(HttpContext context, Stream content)
     {
-        context.Response.ContentType = "text/plain; charset=utf-8";
-        await using var text = await LocalFile.AsUtf8Async(content);
-        await text.CopyToAsync(context.Response.Body);
+        context.Response.ContentType = "application/octet-stream";
+        return content.CopyToAsync(context.Response.Body);
     }
 
     private static async Task ServeRawAsync(HttpContext context, FileStream file)
