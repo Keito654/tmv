@@ -1,5 +1,9 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { defineConfig, type Plugin } from 'vite'
+import manifest from './package.json' with { type: 'json' }
 
 // サーバーは資産を gzip のまま埋め込み、展開せずに返す。
 const gzipAssets: Plugin = {
@@ -21,8 +25,39 @@ const gzipAssets: Plugin = {
   },
 }
 
+// Viteが使うRolldownは、直接の依存ではないので、Viteから探す。
+const requireFromVite = createRequire(createRequire(import.meta.url).resolve('vite/package.json'))
+
+/** ビルドツールが加える補助コードのID（`\0vite/preload-helper.js` など）から、そのパッケージのファイルを得る。 */
+function findHelperPackage(id: string): string {
+  const [name] = /^(@[^/]+\/)?[^/]+/.exec(id.slice(1))!
+  return requireFromVite.resolve(`${name}/package.json`)
+}
+
+const helpers = new Set<string>()
+
+// packaging/notices.ts が、組み込んだライブラリの表記を作るために読む。
+// CSSの url() と @import で取り込んだファイルはモジュールとして現れないので、dependencies のパッケージを必ず加える。
+const listBundledFiles: Plugin = {
+  name: 'tmv:list-bundled-files',
+  // getModuleIds() には、Rolldownの補助コードが現れない。
+  renderChunk(_, { moduleIds }) {
+    for (const id of moduleIds) if (id.startsWith('\0')) helpers.add(findHelperPackage(id))
+  },
+  // 画面の資産ではない。圧縮や埋め込みの対象にならないように、資産をすべて書き出した後に、別のファイルとして書く。
+  writeBundle({ dir }) {
+    const modules = [...this.getModuleIds()].filter((id) => !id.startsWith('\0')).map((id) => id.replace(/\?.*$/, ''))
+    const declared = Object.keys(manifest.dependencies).map((name) =>
+      path.join(import.meta.dirname, 'node_modules', name, 'package.json'),
+    )
+    const list = path.join(dir!, '.vite/bundled-files.txt')
+    mkdirSync(path.dirname(list), { recursive: true })
+    writeFileSync(list, [...modules, ...helpers, ...declared].join('\n'))
+  },
+}
+
 export default defineConfig({
-  plugins: [gzipAssets],
+  plugins: [gzipAssets, listBundledFiles],
   build: {
     target: 'es2024',
     // light-dark() をそのまま残せる版にする。
