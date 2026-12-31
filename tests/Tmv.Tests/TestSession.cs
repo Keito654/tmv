@@ -48,7 +48,7 @@ internal sealed class TestSession : IAsyncDisposable
     {
         var socket = new ClientWebSocket();
         await socket.ConnectAsync(
-            new Uri($"{Root}/presence?id={id}".Replace("http:", "ws:", StringComparison.Ordinal)),
+            new Uri($"{Server.Url.Replace("/view/", "/presence/", StringComparison.Ordinal)}?id={id}".Replace("http:", "ws:", StringComparison.Ordinal)),
             TestContext.Current.CancellationToken);
         return socket;
     }

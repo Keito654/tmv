@@ -6,5 +6,5 @@ import './styles.css'
 
 const page = sessionPage(new URL(location.href))
 
-keepPresence(page.root)
+keepPresence(page)
 render(<App page={page} />, document.body)

@@ -1,3 +1,5 @@
+import type { SessionPage } from './sessionPage'
+
 const firstRetryDelay = 1_000
 const maxRetryDelay = 30_000
 
@@ -5,7 +7,7 @@ const maxRetryDelay = 30_000
  * ページが開いている間はWebSocketをつなぎ、離れるときにbeaconで知らせる。
  * サーバーは通知の有無で待つ時間を変えるので、通知は接続の切断と別に送る。
  */
-export function keepPresence(root: string): void {
+export function keepPresence({ root, path }: SessionPage): void {
   let id = ''
   let socket: WebSocket | undefined
   let retry: number | undefined
@@ -13,7 +15,7 @@ export function keepPresence(root: string): void {
 
   function connect() {
     id = crypto.randomUUID()
-    const current = new WebSocket(`${root}/presence?id=${id}`)
+    const current = new WebSocket(`${root}/presence${path}?id=${id}`)
     socket = current
     current.onopen = () => {
       retryDelay = firstRetryDelay

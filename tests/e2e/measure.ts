@@ -99,11 +99,12 @@ async function openLikePage(document: string, size: number): Promise<WebSocket> 
   const text = await get(url.replace('/view/', '/doc/'))
   if (Buffer.byteLength(text) !== size) throw new Error('文書の大きさが違う')
 
-  const presence = new URL(`/${new URL(url).pathname.split('/')[1]}/presence?id=measure`, url)
+  const presence = new URL(`${url.replace('/view/', '/presence/')}?id=measure`)
   presence.protocol = 'ws:'
   const socket = new WebSocket(presence)
+  // 文書の版が届けば、保存の見張りも始まっている。
   await new Promise((resolve, reject) => {
-    socket.onopen = resolve
+    socket.onmessage = resolve
     socket.onerror = reject
   })
   return socket

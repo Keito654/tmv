@@ -148,9 +148,9 @@ internal sealed class SessionServer : IAsyncDisposable
         {
             ("GET", ["view", _]) => ServePageAsync(context),
             ("GET", ["doc", var path]) => ServeDocumentAsync(context, path),
-            ("GET", ["file", var path]) => ServeFileAsync(context, path, ServeRawAsync),
+            ("GET", ["file", var path]) => ServeFileAsync(context, path),
             ("GET", ["assets", var name]) => ServeAssetAsync(context, name),
-            ("GET", ["presence"]) => TrackPresenceAsync(context),
+            ("GET", ["presence", var path]) => TrackPresenceAsync(context, path),
             ("POST", ["leave"]) => LeaveAsync(context),
             _ => NotFoundAsync(context),
         };
@@ -197,10 +197,58 @@ internal sealed class SessionServer : IAsyncDisposable
         await asset.CopyToAsync(context.Response.Body, 4096);
     }
 
-    private Task ServeDocumentAsync(HttpContext context, string encodedPath) =>
-        FileUrl.ToPath(encodedPath) == documentPath && UnsavedDraft() is { } unsaved
-            ? ServeBytesAsync(context, new MemoryStream(unsaved.Content))
-            : ServeFileAsync(context, encodedPath, ServeBytesAsync);
+    /// <summary>
+    /// 文書を、版を添えて返す。<c>If-Match</c> で版を指定した要求には、その版の内容を最後まで渡せるときだけ応える。
+    /// </summary>
+    private async Task ServeDocumentAsync(HttpContext context, string encodedPath)
+    {
+        if (FileUrl.ToPath(encodedPath) is not { } path)
+        {
+            await NotFoundAsync(context);
+            return;
+        }
+
+        var wanted = context.Request.Headers.IfMatch.ToString();
+        try
+        {
+            await using var content = OpenDocument(path);
+            var version = await DocumentVersion.CopyAsync(content, Stream.Null);
+            if (wanted is not "" && wanted != version)
+            {
+                await RefuseVersionAsync(context);
+                return;
+            }
+
+            context.Response.Headers.ETag = version;
+            context.Response.ContentType = "application/octet-stream";
+            content.Position = 0;
+            if (await DocumentVersion.CopyAsync(content, context.Response.Body) != version && wanted is not "")
+            {
+                // 送る間に次の保存が始まった。受け取った分を使わせないように、応答を終えずに切る。
+                context.Abort();
+            }
+        }
+        catch (Exception e) when (LocalFile.IsReadError(e) && !context.Response.HasStarted)
+        {
+            if (wanted is not ("" or DocumentVersion.Unreadable))
+            {
+                await RefuseVersionAsync(context);
+                return;
+            }
+
+            context.Response.Headers.ETag = DocumentVersion.Unreadable;
+            await WriteReadErrorAsync(context, path, e);
+        }
+    }
+
+    private static Task RefuseVersionAsync(HttpContext context) =>
+        WriteMessageAsync(context, StatusCodes.Status412PreconditionFailed, "文書が書き換えられました。");
+
+    /// <summary>画面が文書として見せる内容。元のファイルが保存されるまでは、下書きになる。</summary>
+    private Stream OpenDocument(string path) =>
+        path == documentPath && UnsavedDraft() is { } unsaved
+            ? new MemoryStream(unsaved.Content, writable: false)
+            : LocalFile.OpenRead(path, documentPath);
 
     /// <summary>文書の代わりに見せる下書き。元のファイルが保存されたら捨て、その後でファイルが消えても戻さない。</summary>
     private Draft? UnsavedDraft()
@@ -229,7 +277,7 @@ internal sealed class SessionServer : IAsyncDisposable
         }
     }
 
-    private async Task ServeFileAsync(HttpContext context, string encodedPath, Func<HttpContext, FileStream, Task> serve)
+    private async Task ServeFileAsync(HttpContext context, string encodedPath)
     {
         if (FileUrl.ToPath(encodedPath) is not { } path)
         {
@@ -240,19 +288,12 @@ internal sealed class SessionServer : IAsyncDisposable
         try
         {
             await using var file = LocalFile.OpenRead(path, documentPath);
-            await serve(context, file);
+            await ServeRawAsync(context, file);
         }
         catch (Exception e) when (LocalFile.IsReadError(e) && !context.Response.HasStarted)
         {
-            var (status, message) = LocalFile.DescribeReadError(path, e);
-            await WriteMessageAsync(context, status, message);
+            await WriteReadErrorAsync(context, path, e);
         }
-    }
-
-    private static Task ServeBytesAsync(HttpContext context, Stream content)
-    {
-        context.Response.ContentType = "application/octet-stream";
-        return content.CopyToAsync(context.Response.Body);
     }
 
     private static async Task ServeRawAsync(HttpContext context, FileStream file)
@@ -266,7 +307,8 @@ internal sealed class SessionServer : IAsyncDisposable
         await TypedResults.Stream(file, contentType, enableRangeProcessing: true).ExecuteAsync(context);
     }
 
-    private async Task TrackPresenceAsync(HttpContext context)
+    /// <summary>ページが開いている間つないでおく接続。在席を数え、ページの文書が保存されるたびに、その版を知らせる。</summary>
+    private async Task TrackPresenceAsync(HttpContext context, string encodedPath)
     {
         if (WebSocketHandshake.RequestKey(context) is not { } key || PageId(context) is not { } id)
         {
@@ -279,9 +321,20 @@ internal sealed class SessionServer : IAsyncDisposable
         try
         {
             using var socket = await WebSocketHandshake.AcceptAsync(context, key);
-            await WaitForCloseAsync(socket, app.Lifetime.ApplicationStopping);
-            // 相手が閉じ終えた時点で切断を処理済みにするため、返事より先に数え直す。
-            lifetime.Disconnect(id);
+            using var closed = CancellationTokenSource.CreateLinkedTokenSource(app.Lifetime.ApplicationStopping);
+            var announcing = AnnounceVersionsAsync(socket, FileUrl.ToPath(encodedPath), closed.Token);
+            try
+            {
+                await WaitForCloseAsync(socket, app.Lifetime.ApplicationStopping);
+                // 相手が閉じ終えた時点で切断を処理済みにするため、返事より先に数え直す。
+                lifetime.Disconnect(id);
+            }
+            finally
+            {
+                await closed.CancelAsync();
+                await announcing;
+            }
+
             await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
         }
         catch (Exception e) when (e is WebSocketException or OperationCanceledException or IOException)
@@ -291,6 +344,54 @@ internal sealed class SessionServer : IAsyncDisposable
         finally
         {
             lifetime.Disconnect(id);
+        }
+    }
+
+    /// <summary>
+    /// つないだときと、保存が落ち着くたびに、文書の版を送る。前と同じ版でも送る。
+    /// 前の知らせで取りに来たページを、次の保存の途中だからと断っていることがあるため。
+    /// </summary>
+    private async Task AnnounceVersionsAsync(WebSocket socket, string? path, CancellationToken closed)
+    {
+        var neverChanges = path == documentPath && draft is { FileSavedAt: null };
+        if (path is null || neverChanges || !LocalFile.IsAllowed(path, documentPath))
+        {
+            return;
+        }
+
+        using var watch = new SaveWatch(path, documentPath);
+        try
+        {
+            while (true)
+            {
+                await watch.WaitUntilSettledAsync(closed);
+                var version = Encoding.ASCII.GetBytes(await ReadVersionAsync(path));
+                if (watch.HasChanged())
+                {
+                    // 読む間に次の保存が始まった。書きかけや空の版を知らせない。
+                    continue;
+                }
+
+                await socket.SendAsync(version, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
+                await watch.WaitForSignalAsync(closed);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // ページが閉じられた。
+        }
+    }
+
+    private async Task<string> ReadVersionAsync(string path)
+    {
+        try
+        {
+            await using var content = OpenDocument(path);
+            return await DocumentVersion.CopyAsync(content, Stream.Null);
+        }
+        catch (Exception e) when (LocalFile.IsReadError(e))
+        {
+            return DocumentVersion.Unreadable;
         }
     }
 
@@ -319,6 +420,12 @@ internal sealed class SessionServer : IAsyncDisposable
 
     private static Task NotFoundAsync(HttpContext context) =>
         WriteMessageAsync(context, StatusCodes.Status404NotFound, "見つかりません。tmvが表示したURLをそのまま開いてください。");
+
+    private static Task WriteReadErrorAsync(HttpContext context, string path, Exception e)
+    {
+        var (status, message) = LocalFile.DescribeReadError(path, e);
+        return WriteMessageAsync(context, status, message);
+    }
 
     private static Task WriteMessageAsync(HttpContext context, int status, string message)
     {
