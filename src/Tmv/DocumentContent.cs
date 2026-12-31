@@ -25,18 +25,18 @@ internal sealed class DocumentContent : IDisposable
 
     /// <summary>
     /// 一度に読んで、すぐに閉じる。Windowsでは、ファイルを開いている間、一時ファイルで置き換える
-    /// エディターの保存が失敗する。
+    /// エディターの保存が失敗する。非同期に読むと、待つ分だけ、開いている時間が延びる。
     /// </summary>
-    public static async Task<DocumentContent> ReadAsync(string path, string documentPath)
+    public static DocumentContent Read(string path, string documentPath)
     {
         // 毎回確保すると、保存のたびにメモリが増える。
         var buffer = Array.Empty<byte>();
         var length = 0;
-        await using (var file = LocalFile.OpenRead(path, documentPath))
+        using (var file = LocalFile.OpenRead(path, documentPath))
         {
             // 最後まで読んだことを確かめられるように、大きさより1バイト多く用意する。
             Resize(ref buffer, 0, checked((int)file.Length + 1));
-            while (await file.ReadAsync(buffer.AsMemory(length)) is > 0 and var read)
+            while (file.Read(buffer.AsSpan(length)) is > 0 and var read)
             {
                 length += read;
                 if (length == buffer.Length)

@@ -210,7 +210,7 @@ internal sealed class SessionServer : IAsyncDisposable
         Exception? error = null;
         try
         {
-            content = await ReadDocumentAsync(path);
+            content = ReadDocument(path);
         }
         catch (Exception e) when (LocalFile.IsReadError(e))
         {
@@ -241,10 +241,10 @@ internal sealed class SessionServer : IAsyncDisposable
     }
 
     /// <summary>画面が文書として見せる内容。元のファイルが保存されるまでは、下書きになる。</summary>
-    private async Task<DocumentContent> ReadDocumentAsync(string path) =>
+    private DocumentContent ReadDocument(string path) =>
         path == documentPath && UnsavedDraft() is { } unsaved
             ? DocumentContent.Of(unsaved)
-            : await DocumentContent.ReadAsync(path, documentPath);
+            : DocumentContent.Read(path, documentPath);
 
     /// <summary>文書の代わりに見せる下書き。元のファイルが保存されたら捨て、その後でファイルが消えても戻さない。</summary>
     private Draft? UnsavedDraft()
@@ -283,7 +283,7 @@ internal sealed class SessionServer : IAsyncDisposable
 
         try
         {
-            await using var file = LocalFile.OpenRead(path, documentPath);
+            await using var file = LocalFile.OpenRead(path, documentPath, isAsync: true);
             await ServeRawAsync(context, file);
         }
         catch (Exception e) when (LocalFile.IsReadError(e) && !context.Response.HasStarted)
@@ -361,7 +361,7 @@ internal sealed class SessionServer : IAsyncDisposable
             while (true)
             {
                 await watch.WaitUntilSettledAsync(closed);
-                var version = await ReadVersionAsync(path);
+                var version = ReadVersion(path);
                 if (watch.HasChanged())
                 {
                     // 読む間に次の保存が始まった。書きかけや空の版を知らせない。
@@ -373,7 +373,7 @@ internal sealed class SessionServer : IAsyncDisposable
                 while (!await watch.WaitForChangeAsync(version is not DocumentContent.UnreadableVersion, closed))
                 {
                     // ほかのプログラムが占有をやめて開けるようになっても、日時と大きさは変わらない。
-                    if (version is DocumentContent.UnreadableVersion && await ReadVersionAsync(path) != version)
+                    if (version is DocumentContent.UnreadableVersion && ReadVersion(path) != version)
                     {
                         break;
                     }
@@ -386,11 +386,11 @@ internal sealed class SessionServer : IAsyncDisposable
         }
     }
 
-    private async Task<string> ReadVersionAsync(string path)
+    private string ReadVersion(string path)
     {
         try
         {
-            using var content = await ReadDocumentAsync(path);
+            using var content = ReadDocument(path);
             return content.Version;
         }
         catch (Exception e) when (LocalFile.IsReadError(e))

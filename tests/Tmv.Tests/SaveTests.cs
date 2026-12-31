@@ -46,6 +46,27 @@ public class SaveTests
         }
     }
 
+    /// <summary>
+    /// Windowsでは、だれかが開いているファイルを置き換えられない。エディターが一時ファイルを作った合図で
+    /// 文書を開くと、続く置き換えと重なる。1回では重ならないことがあるので、繰り返す。
+    /// </summary>
+    [Fact]
+    public async Task Page_never_makes_a_replacing_save_fail()
+    {
+        var body = new string('a', 50_000);
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+        {
+            await using var session = await TestSession.StartAsync(content: $"# 0 {body}");
+            using var page = await session.OpenPageAsync("a");
+            for (var i = 0; i < 10; i++)
+            {
+                // 読み終えるのを待つので、保存の後の読み取りとは重ならない。
+                await WaitForContentAsync(session, page, $"# {i} {body}");
+                Styles["一時ファイルで置き換える"](session.PathOf("a.md"), $"# {i + 1} {body}");
+            }
+        }));
+    }
+
     [Fact]
     public async Task Last_of_successive_saves_is_announced()
     {

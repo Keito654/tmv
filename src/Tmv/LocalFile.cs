@@ -5,7 +5,8 @@ internal static class LocalFile
 {
     /// <param name="path">絶対パス。</param>
     /// <param name="documentPath">利用者がコマンドで開いた文書の絶対パス。</param>
-    public static FileStream OpenRead(string path, string documentPath)
+    /// <param name="isAsync">非同期に読むか。</param>
+    public static FileStream OpenRead(string path, string documentPath, bool isAsync = false)
     {
         if (!IsAllowed(path, documentPath))
         {
@@ -16,7 +17,7 @@ internal static class LocalFile
         {
             // 開いている間も、編集中のエディターが保存や置き換えをできるようにする。
             Share = FileShare.ReadWrite | FileShare.Delete,
-            Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
+            Options = FileOptions.SequentialScan | (isAsync ? FileOptions.Asynchronous : FileOptions.None),
             BufferSize = 0,
         });
     }
@@ -38,7 +39,7 @@ internal static class LocalFile
     }
 
     /// <summary>開いてよいパスか。ファイルシステムに触れずに決める。</summary>
-    /// <inheritdoc cref="OpenRead" path="/param"/>
+    /// <inheritdoc cref="OpenRead" path="/param[@name != 'isAsync']"/>
     public static bool IsAllowed(string path, string documentPath) =>
         // GetFullPath も、短い名前を展開するために相手に接続することがあるので、先に元の文字列で確かめる。
         // 正規化した後にも確かめるのは、C:\a\nul のように、デバイスのパスに変わるものがあるため。
