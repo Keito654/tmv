@@ -121,22 +121,23 @@ public class SaveTests
         Assert.Equal(HttpStatusCode.PreconditionFailed, whileMissing.StatusCode);
     }
 
+    /// <summary>
+    /// 送り終えるまでファイルを開いていると、Windowsでは、その間に置き換えるエディターの保存が失敗する。
+    /// 途中で応答を切ると、受け取る側が待ち続けることがある。
+    /// </summary>
     [Fact]
-    public async Task Response_is_cut_off_when_the_file_changes_while_being_sent()
+    public async Task File_replaced_while_its_content_is_being_sent_does_not_affect_the_response()
     {
-        await using var session = await TestSession.StartAsync(content: new string('a', 50_000_000));
+        var content = new string('a', 50_000_000);
+        await using var session = await TestSession.StartAsync(content: content);
         using var current = await GetAsync(session);
 
         using var request = RequestFor(session, current.Headers.ETag);
         using var response = await session.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Cancellation);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        await using (var file = new FileStream(session.PathOf("a.md"), FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
-        {
-            file.Position = file.Length - 1;
-            file.WriteByte((byte)'b');
-        }
+        Styles["一時ファイルで置き換える"](session.PathOf("a.md"), "# 次の保存");
 
-        await Assert.ThrowsAnyAsync<Exception>(() => response.Content.ReadAsByteArrayAsync(Cancellation));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(content, await response.Content.ReadAsStringAsync(Cancellation));
     }
 
     [Fact]
