@@ -7,10 +7,7 @@ internal static class LocalFile
     /// <param name="documentPath">利用者がコマンドで開いた文書の絶対パス。</param>
     public static FileStream OpenRead(string path, string documentPath)
     {
-        // GetFullPath も、短い名前を展開するために相手に接続することがあるので、先に元の文字列で確かめる。
-        // 正規化した後にも確かめるのは、C:\a\nul のように、デバイスのパスに変わるものがあるため。
-        if (OperatingSystem.IsWindows()
-            && !(IsAllowedOnWindows(path, documentPath) && IsAllowedOnWindows(Path.GetFullPath(path), documentPath)))
+        if (!IsAllowed(path, documentPath))
         {
             throw new RefusedPathException();
         }
@@ -39,6 +36,14 @@ internal static class LocalFile
             return DateTime.MinValue;
         }
     }
+
+    /// <summary>開いてよいパスか。ファイルシステムに触れずに決める。</summary>
+    /// <inheritdoc cref="OpenRead" path="/param"/>
+    public static bool IsAllowed(string path, string documentPath) =>
+        // GetFullPath も、短い名前を展開するために相手に接続することがあるので、先に元の文字列で確かめる。
+        // 正規化した後にも確かめるのは、C:\a\nul のように、デバイスのパスに変わるものがあるため。
+        !OperatingSystem.IsWindows()
+        || (IsAllowedOnWindows(path, documentPath) && IsAllowedOnWindows(Path.GetFullPath(path), documentPath));
 
     /// <summary>
     /// ドライブのパスか、文書と同じホストのUNCパスか。UNCパスは、開くだけで相手のサーバーに接続し、

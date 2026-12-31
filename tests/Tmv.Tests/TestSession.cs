@@ -33,13 +33,14 @@ internal sealed class TestSession : IAsyncDisposable
 
     public string Write(string name, byte[] content)
     {
-        var path = Path.Combine(folder.FullName, name);
+        var path = PathOf(name);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, content);
         return path;
     }
 
-    public string PathOf(string name) => Path.Combine(folder.FullName, name);
+    /// <summary>tmvがコマンドの引数を直すのと同じように、Windowsでは区切りを「\」にそろえる。</summary>
+    public string PathOf(string name) => Path.GetFullPath(name, folder.FullName);
 
     public Task<HttpResponseMessage> GetAsync(string route, string path) =>
         Http.GetAsync(new Uri($"{Root}/{route}/{FileUrl.FromPath(path)}"), TestContext.Current.CancellationToken);
@@ -48,7 +49,7 @@ internal sealed class TestSession : IAsyncDisposable
     {
         var socket = new ClientWebSocket();
         await socket.ConnectAsync(
-            new Uri($"{Root}/presence?id={id}".Replace("http:", "ws:", StringComparison.Ordinal)),
+            new Uri($"{Server.Url.Replace("/view/", "/presence/", StringComparison.Ordinal)}?id={id}".Replace("http:", "ws:", StringComparison.Ordinal)),
             TestContext.Current.CancellationToken);
         return socket;
     }

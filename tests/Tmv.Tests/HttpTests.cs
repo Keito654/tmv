@@ -55,7 +55,7 @@ public partial class HttpTests
     [InlineData("GET", "doc/a.md")]
     [InlineData("GET", "file/a.md")]
     [InlineData("GET", "assets/index.js")]
-    [InlineData("GET", "presence?id=a")]
+    [InlineData("GET", "presence/a.md?id=a")]
     [InlineData("POST", "leave?id=a")]
     public async Task Rejects_requests_without_the_token(string method, string route)
     {

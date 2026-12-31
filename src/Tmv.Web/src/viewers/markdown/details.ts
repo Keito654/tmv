@@ -1,4 +1,4 @@
-import { nearest } from '../../nearest'
+import { counterpart } from '../../nearest'
 
 /** 文書に書かれている、開閉の状態。 */
 const written = new WeakMap<HTMLDetailsElement, boolean>()
@@ -7,14 +7,10 @@ const written = new WeakMap<HTMLDetailsElement, boolean>()
 export function keepToggled(before: Element, after: DocumentFragment): void {
   const previous = [...before.querySelectorAll('details')]
   const next = [...after.querySelectorAll('details')]
-  const texts = next.map(({ textContent }) => textContent)
   for (const [index, details] of next.entries()) {
     written.set(details, details.open)
-    const unchanged = nearest(previous, index, ({ textContent }) => textContent === texts[index])
     // 中身が書き換えられたものは、見出しで探す。
-    const rewritten = () =>
-      nearest(previous, index, (old) => summaryOf(old) === summaryOf(details) && !texts.includes(old.textContent))
-    const same = previous[unchanged ?? rewritten() ?? -1]
+    const same = counterpart(next, index, previous, (details, old) => summaryOf(old) === summaryOf(details))
     if (same && same.open !== written.get(same)) details.open = same.open
   }
 }

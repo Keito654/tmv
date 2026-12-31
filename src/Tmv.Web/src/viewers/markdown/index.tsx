@@ -8,6 +8,7 @@ import { enlargeImages } from './images'
 import './markdown.css'
 import { resolveReferences } from './resolveReferences'
 import { sanitize } from './sanitize'
+import { keepScrolled } from './scrolled'
 import { toHtml } from './syntax'
 
 function MarkdownView({ source, references, zoom }: ViewerProps) {
@@ -19,10 +20,12 @@ function MarkdownView({ source, references, zoom }: ViewerProps) {
     resolveReferences(body, references)
     linkHeadings(body)
     convertAlerts(body)
-    renderCodeBlocks(body, { references, zoom })
-    enlargeImages(body, zoom)
-    keepToggled(article.current!, body)
-    article.current!.replaceChildren(body)
+    keepScrolled(article.current!, () => {
+      renderCodeBlocks(body, article.current!, { references, zoom })
+      enlargeImages(body, zoom)
+      keepToggled(article.current!, body)
+      article.current!.replaceChildren(body)
+    })
   }, [source, references, zoom])
 
   return <article ref={article} class="markdown-body" />
