@@ -197,9 +197,7 @@ internal sealed class SessionServer : IAsyncDisposable
         await asset.CopyToAsync(context.Response.Body, 4096);
     }
 
-    /// <summary>
-    /// 文書を、版を添えて返す。<c>If-Match</c> で版を指定した要求には、その版の内容を最後まで渡せるときだけ応える。
-    /// </summary>
+    /// <summary>文書を、版を添えて返す。<c>If-Match</c> で版を指定した要求には、その版の内容だけを返す。</summary>
     private async Task ServeDocumentAsync(HttpContext context, string encodedPath)
     {
         if (FileUrl.ToPath(encodedPath) is not { } path)
@@ -208,47 +206,45 @@ internal sealed class SessionServer : IAsyncDisposable
             return;
         }
 
-        var wanted = context.Request.Headers.IfMatch.ToString();
+        DocumentContent? content = null;
+        Exception? error = null;
         try
         {
-            await using var content = OpenDocument(path);
-            var version = await DocumentVersion.CopyAsync(content, Stream.Null);
+            content = ReadDocument(path);
+        }
+        catch (Exception e) when (LocalFile.IsReadError(e))
+        {
+            error = e;
+        }
+
+        using (content)
+        {
+            var version = content?.Version ?? DocumentContent.UnreadableVersion;
+            var wanted = context.Request.Headers.IfMatch.ToString();
             if (wanted is not "" && wanted != version)
             {
-                await RefuseVersionAsync(context);
+                await WriteMessageAsync(context, StatusCodes.Status412PreconditionFailed, "文書が書き換えられました。");
                 return;
             }
 
             context.Response.Headers.ETag = version;
-            context.Response.ContentType = "application/octet-stream";
-            content.Position = 0;
-            if (await DocumentVersion.CopyAsync(content, context.Response.Body) != version && wanted is not "")
+            if (content is null)
             {
-                // 送る間に次の保存が始まった。受け取った分を使わせないように、応答を終えずに切る。
-                context.Abort();
-            }
-        }
-        catch (Exception e) when (LocalFile.IsReadError(e) && !context.Response.HasStarted)
-        {
-            if (wanted is not ("" or DocumentVersion.Unreadable))
-            {
-                await RefuseVersionAsync(context);
+                await WriteReadErrorAsync(context, path, error!);
                 return;
             }
 
-            context.Response.Headers.ETag = DocumentVersion.Unreadable;
-            await WriteReadErrorAsync(context, path, e);
+            context.Response.ContentType = "application/octet-stream";
+            context.Response.ContentLength = content.Bytes.Length;
+            await context.Response.Body.WriteAsync(content.Bytes);
         }
     }
 
-    private static Task RefuseVersionAsync(HttpContext context) =>
-        WriteMessageAsync(context, StatusCodes.Status412PreconditionFailed, "文書が書き換えられました。");
-
     /// <summary>画面が文書として見せる内容。元のファイルが保存されるまでは、下書きになる。</summary>
-    private Stream OpenDocument(string path) =>
+    private DocumentContent ReadDocument(string path) =>
         path == documentPath && UnsavedDraft() is { } unsaved
-            ? new MemoryStream(unsaved.Content, writable: false)
-            : LocalFile.OpenRead(path, documentPath);
+            ? DocumentContent.Of(unsaved)
+            : DocumentContent.Read(path, documentPath);
 
     /// <summary>文書の代わりに見せる下書き。元のファイルが保存されたら捨て、その後でファイルが消えても戻さない。</summary>
     private Draft? UnsavedDraft()
@@ -287,7 +283,7 @@ internal sealed class SessionServer : IAsyncDisposable
 
         try
         {
-            await using var file = LocalFile.OpenRead(path, documentPath);
+            await using var file = LocalFile.OpenRead(path, documentPath, isAsync: true);
             await ServeRawAsync(context, file);
         }
         catch (Exception e) when (LocalFile.IsReadError(e) && !context.Response.HasStarted)
@@ -359,21 +355,29 @@ internal sealed class SessionServer : IAsyncDisposable
             return;
         }
 
-        using var watch = new SaveWatch(path, documentPath);
+        using var watch = new SaveWatch(Path.GetFullPath(path));
         try
         {
             while (true)
             {
                 await watch.WaitUntilSettledAsync(closed);
-                var version = Encoding.ASCII.GetBytes(await ReadVersionAsync(path));
+                var version = ReadVersion(path);
                 if (watch.HasChanged())
                 {
                     // 読む間に次の保存が始まった。書きかけや空の版を知らせない。
                     continue;
                 }
 
-                await socket.SendAsync(version, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
-                await watch.WaitForSignalAsync(closed);
+                var message = Encoding.ASCII.GetBytes(version);
+                await socket.SendAsync(message, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None);
+                while (!await watch.WaitForChangeAsync(version is not DocumentContent.UnreadableVersion, closed))
+                {
+                    // ほかのプログラムが占有をやめて開けるようになっても、日時と大きさは変わらない。
+                    if (version is DocumentContent.UnreadableVersion && ReadVersion(path) != version)
+                    {
+                        break;
+                    }
+                }
             }
         }
         catch (OperationCanceledException)
@@ -382,16 +386,16 @@ internal sealed class SessionServer : IAsyncDisposable
         }
     }
 
-    private async Task<string> ReadVersionAsync(string path)
+    private string ReadVersion(string path)
     {
         try
         {
-            await using var content = OpenDocument(path);
-            return await DocumentVersion.CopyAsync(content, Stream.Null);
+            using var content = ReadDocument(path);
+            return content.Version;
         }
         catch (Exception e) when (LocalFile.IsReadError(e))
         {
-            return DocumentVersion.Unreadable;
+            return DocumentContent.UnreadableVersion;
         }
     }
 

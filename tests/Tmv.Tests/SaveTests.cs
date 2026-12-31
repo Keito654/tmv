@@ -46,6 +46,27 @@ public class SaveTests
         }
     }
 
+    /// <summary>
+    /// Windowsでは、だれかが開いているファイルを置き換えられない。エディターが一時ファイルを作った合図で
+    /// 文書を開くと、続く置き換えと重なる。1回では重ならないことがあるので、繰り返す。
+    /// </summary>
+    [Fact]
+    public async Task Page_never_makes_a_replacing_save_fail()
+    {
+        var body = new string('a', 50_000);
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+        {
+            await using var session = await TestSession.StartAsync(content: $"# 0 {body}");
+            using var page = await session.OpenPageAsync("a");
+            for (var i = 0; i < 10; i++)
+            {
+                // 読み終えるのを待つので、保存の後の読み取りとは重ならない。
+                await WaitForContentAsync(session, page, $"# {i} {body}");
+                Styles["一時ファイルで置き換える"](session.PathOf("a.md"), $"# {i + 1} {body}");
+            }
+        }));
+    }
+
     [Fact]
     public async Task Last_of_successive_saves_is_announced()
     {
@@ -76,6 +97,44 @@ public class SaveTests
 
         using var after = await session.OpenPageAsync("after");
         await WaitForContentAsync(session, after, "# 切れている間の保存");
+    }
+
+    /// <summary>
+    /// Linuxでは続けて書き込むと、Windowsでは書き込むプログラムがファイルを閉じるまで、更新日時も大きさも
+    /// 変わらないことがある。
+    /// </summary>
+    [Fact]
+    public async Task Save_that_keeps_the_date_and_the_size_is_announced()
+    {
+        await using var session = await TestSession.StartAsync(content: "# 1");
+        using var page = await session.OpenPageAsync("a");
+        await WaitForContentAsync(session, page, "# 1");
+        var savedAt = File.GetLastWriteTimeUtc(session.PathOf("a.md"));
+
+        File.SetLastWriteTimeUtc(session.Write("a.md", "# 2"), savedAt);
+
+        await WaitForContentAsync(session, page, "# 2");
+    }
+
+    [Fact]
+    public async Task Changes_to_other_files_are_not_announced()
+    {
+        await using var session = await TestSession.StartAsync(content: "# 1");
+        using var page = await session.OpenPageAsync("a");
+        var next = ReceiveVersionAsync(page);
+        // macOSでは、見張り始める前に作ったファイルの通知も届く。
+        while (await Task.WhenAny(next, Task.Delay(500, Cancellation)) == next)
+        {
+            await next;
+            next = ReceiveVersionAsync(page);
+        }
+
+        session.Write("b.md", "# ほかの文書");
+        await Task.Delay(500, Cancellation);
+
+        Assert.False(next.IsCompleted);
+        session.Write("a.md", "# 2");
+        await next;
     }
 
     /// <summary>前の知らせで取りに来たページを、保存の途中だからと断っていることがある。</summary>
@@ -121,22 +180,23 @@ public class SaveTests
         Assert.Equal(HttpStatusCode.PreconditionFailed, whileMissing.StatusCode);
     }
 
+    /// <summary>
+    /// 送り終えるまでファイルを開いていると、Windowsでは、その間に置き換えるエディターの保存が失敗する。
+    /// 途中で応答を切ると、受け取る側が待ち続けることがある。
+    /// </summary>
     [Fact]
-    public async Task Response_is_cut_off_when_the_file_changes_while_being_sent()
+    public async Task File_replaced_while_its_content_is_being_sent_does_not_affect_the_response()
     {
-        await using var session = await TestSession.StartAsync(content: new string('a', 50_000_000));
+        var content = new string('a', 50_000_000);
+        await using var session = await TestSession.StartAsync(content: content);
         using var current = await GetAsync(session);
 
         using var request = RequestFor(session, current.Headers.ETag);
         using var response = await session.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Cancellation);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        await using (var file = new FileStream(session.PathOf("a.md"), FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
-        {
-            file.Position = file.Length - 1;
-            file.WriteByte((byte)'b');
-        }
+        Styles["一時ファイルで置き換える"](session.PathOf("a.md"), "# 次の保存");
 
-        await Assert.ThrowsAnyAsync<Exception>(() => response.Content.ReadAsByteArrayAsync(Cancellation));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(content, await response.Content.ReadAsStringAsync(Cancellation));
     }
 
     [Fact]
@@ -265,6 +325,20 @@ public class SaveTests
         await WaitForContentAsync(session, page, "# 別のリンク先");
         session.Write("other/b.md", "# 別のリンク先の保存");
         await WaitForContentAsync(session, page, "# 別のリンク先の保存");
+    }
+
+    /// <summary>Windowsは、ファイルを開くときに、名前の末尾の「.」を取り除く。</summary>
+    [Fact]
+    public async Task Saves_are_noticed_through_a_path_that_windows_normalizes()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "ほかのOSでは、別のファイルになる");
+        await using var session = await TestSession.StartAsync(content: "# 0", openAs: path => path + ".");
+        using var page = await session.OpenPageAsync("a");
+        await WaitForContentAsync(session, page, "# 0");
+
+        session.Write("a.md", "# 1");
+
+        await WaitForContentAsync(session, page, "# 1");
     }
 
     [Fact]
