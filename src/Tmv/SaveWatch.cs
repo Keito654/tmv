@@ -52,7 +52,7 @@ internal sealed class SaveWatch(string path) : IDisposable
     /// <param name="isReadable">落ち着いたファイルを読めたか。</param>
     public async Task<bool> WaitForChangeAsync(bool isReadable, CancellationToken stop)
     {
-        var isSignaled = watching && settled != Unknown && (isReadable || settled is null);
+        var isSignaled = watching && (isReadable || settled is null);
         await signal.WaitAsync(isSignaled ? Timeout.InfiniteTimeSpan : LongQuiet, stop);
         return touched || HasChanged();
     }

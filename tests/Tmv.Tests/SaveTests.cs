@@ -99,6 +99,44 @@ public class SaveTests
         await WaitForContentAsync(session, after, "# 切れている間の保存");
     }
 
+    /// <summary>
+    /// Linuxでは続けて書き込むと、Windowsでは書き込むプログラムがファイルを閉じるまで、更新日時も大きさも
+    /// 変わらないことがある。
+    /// </summary>
+    [Fact]
+    public async Task Save_that_keeps_the_date_and_the_size_is_announced()
+    {
+        await using var session = await TestSession.StartAsync(content: "# 1");
+        using var page = await session.OpenPageAsync("a");
+        await WaitForContentAsync(session, page, "# 1");
+        var savedAt = File.GetLastWriteTimeUtc(session.PathOf("a.md"));
+
+        File.SetLastWriteTimeUtc(session.Write("a.md", "# 2"), savedAt);
+
+        await WaitForContentAsync(session, page, "# 2");
+    }
+
+    [Fact]
+    public async Task Changes_to_other_files_are_not_announced()
+    {
+        await using var session = await TestSession.StartAsync(content: "# 1");
+        using var page = await session.OpenPageAsync("a");
+        var next = ReceiveVersionAsync(page);
+        // macOSでは、見張り始める前に作ったファイルの通知も届く。
+        while (await Task.WhenAny(next, Task.Delay(500, Cancellation)) == next)
+        {
+            await next;
+            next = ReceiveVersionAsync(page);
+        }
+
+        session.Write("b.md", "# ほかの文書");
+        await Task.Delay(500, Cancellation);
+
+        Assert.False(next.IsCompleted);
+        session.Write("a.md", "# 2");
+        await next;
+    }
+
     /// <summary>前の知らせで取りに来たページを、保存の途中だからと断っていることがある。</summary>
     [Fact]
     public async Task Saving_the_same_content_announces_the_same_version_again()
