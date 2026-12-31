@@ -159,6 +159,19 @@ public class SaveTests
         await WaitForContentAsync(session, page, "# 2");
     }
 
+    /// <summary>書き込まずに閉じると、変更の通知は届かない。</summary>
+    [Fact]
+    public async Task File_is_announced_after_another_program_stops_locking_it()
+    {
+        await using var session = await TestSession.StartAsync(content: "# 0");
+        await using var locking = new FileStream(session.PathOf("a.md"), FileMode.Open, FileAccess.Read, FileShare.None);
+        using var page = await session.OpenPageAsync("a");
+        await WaitForVersionAsync(page, Unreadable);
+
+        await locking.DisposeAsync();
+        await WaitForContentAsync(session, page, "# 0");
+    }
+
     [Fact]
     [UnsupportedOSPlatform("windows")]
     public async Task File_that_becomes_readable_again_is_announced()
@@ -270,6 +283,28 @@ public class SaveTests
 
         session.Write("new/a.md", "# 保存した内容");
         await WaitForContentAsync(session, page, "# 保存した内容");
+    }
+
+    /// <summary>Windowsでは、消した直後のファイルが、しばらく「ない」ではなく「開けない」になることがある。</summary>
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task Draft_is_announced_once_its_unreadable_file_is_gone()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, "フォルダーを読む権限を、モードで外せない");
+        await using var session = await TestSession.StartAsync(
+            openAs: path =>
+            {
+                File.Delete(path);
+                File.SetUnixFileMode(Path.GetDirectoryName(path)!, UnixFileMode.None);
+                return path;
+            },
+            documentName: "new/a.md",
+            draft: new Draft("# 下書き"u8.ToArray(), DateTime.MinValue));
+        using var page = await session.OpenPageAsync("a");
+        await WaitForVersionAsync(page, Unreadable);
+
+        Directory.Delete(session.PathOf("new"));
+        await WaitForContentAsync(session, page, "# 下書き");
     }
 
     private static HttpRequestMessage RequestFor(TestSession session, EntityTagHeaderValue? version)

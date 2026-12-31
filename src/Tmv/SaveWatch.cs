@@ -14,10 +14,16 @@ internal sealed class SaveWatch(string path, string documentPath) : IDisposable
     private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
-    /// ファイルがないか空なら、置き換えか書き込みの途中かもしれないので、長く待つ。
-    /// 見張れない間に、確かめ直す間隔でもある。
+    /// ファイルがないか、開けないか、空なら、置き換えか書き込みの途中かもしれないので、長く待つ。
+    /// 見張れないか、開けない間に、確かめ直す間隔でもある。
     /// </summary>
     private static readonly TimeSpan LongQuiet = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// ほかのプログラムが占有しているか、権限がなくて、開けない。書き込まずに閉じたときのように、
+    /// 開けるようになっても通知は届かないことがある。
+    /// </summary>
+    private static readonly Stamp Unopenable = new(DateTime.MinValue, -1);
 
     private readonly SemaphoreSlim signal = new(0);
     private readonly List<FileSystemWatcher> watchers = [];
@@ -25,19 +31,20 @@ internal sealed class SaveWatch(string path, string documentPath) : IDisposable
     /// <summary>必要なフォルダーをすべて見張っている。そうでなければ、合図が届かないかもしれない。</summary>
     private volatile bool watching;
 
-    /// <summary>直前に落ち着いたときの状態。ファイルがないか、開けなければ <c>null</c>。</summary>
+    /// <summary>直前に落ち着いたときの状態。ファイルがなければ <c>null</c>。</summary>
     private Stamp? settled;
 
     /// <summary>落ち着いた後に、更新日時か大きさが変わったか。</summary>
     public bool HasChanged() => Read() != settled;
 
-    /// <summary>保存されたかもしれない合図を待つ。見張れない間は、変わるまで繰り返し確かめる。</summary>
+    /// <summary>保存されたかもしれない合図を待つ。見張れないか、開けない間は、変わるまで繰り返し確かめる。</summary>
     public async Task WaitForSignalAsync(CancellationToken stop)
     {
         do
         {
+            var limit = watching && settled != Unopenable ? Timeout.InfiniteTimeSpan : LongQuiet;
             // 見張れなくなったことも、合図で届く。
-            if (await signal.WaitAsync(watching ? Timeout.InfiniteTimeSpan : LongQuiet, stop) && watching)
+            if (await signal.WaitAsync(limit, stop) && watching)
             {
                 return;
             }
@@ -155,9 +162,13 @@ internal sealed class SaveWatch(string path, string documentPath) : IDisposable
             using var file = LocalFile.OpenRead(path, documentPath);
             return new Stamp(File.GetLastWriteTimeUtc(file.SafeFileHandle), RandomAccess.GetLength(file.SafeFileHandle));
         }
-        catch (Exception e) when (LocalFile.IsReadError(e))
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
             return null;
+        }
+        catch (Exception e) when (LocalFile.IsReadError(e))
+        {
+            return Unopenable;
         }
     }
 
