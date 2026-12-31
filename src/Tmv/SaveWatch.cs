@@ -10,7 +10,7 @@ namespace Tmv;
 /// ファイルは開かない。Windowsでは、エディターが一時ファイルを作った合図でこちらが開くと、
 /// 続く置き換えが失敗する。
 /// </remarks>
-/// <param name="path">見張るファイルの絶対パス。</param>
+/// <param name="path">見張るファイルの、正規化した絶対パス。</param>
 internal sealed class SaveWatch(string path) : IDisposable
 {
     /// <summary>更新日時と大きさがこの間変わらなければ、書き終えたとみなす。</summary>

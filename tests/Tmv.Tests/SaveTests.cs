@@ -54,7 +54,7 @@ public class SaveTests
     public async Task Page_never_makes_a_replacing_save_fail()
     {
         var body = new string('a', 50_000);
-        await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
         {
             await using var session = await TestSession.StartAsync(content: $"# 0 {body}");
             using var page = await session.OpenPageAsync("a");
@@ -325,6 +325,20 @@ public class SaveTests
         await WaitForContentAsync(session, page, "# 別のリンク先");
         session.Write("other/b.md", "# 別のリンク先の保存");
         await WaitForContentAsync(session, page, "# 別のリンク先の保存");
+    }
+
+    /// <summary>Windowsは、ファイルを開くときに、名前の末尾の「.」を取り除く。</summary>
+    [Fact]
+    public async Task Saves_are_noticed_through_a_path_that_windows_normalizes()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "ほかのOSでは、別のファイルになる");
+        await using var session = await TestSession.StartAsync(content: "# 0", openAs: path => path + ".");
+        using var page = await session.OpenPageAsync("a");
+        await WaitForContentAsync(session, page, "# 0");
+
+        session.Write("a.md", "# 1");
+
+        await WaitForContentAsync(session, page, "# 1");
     }
 
     [Fact]

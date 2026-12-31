@@ -355,7 +355,7 @@ internal sealed class SessionServer : IAsyncDisposable
             return;
         }
 
-        using var watch = new SaveWatch(path);
+        using var watch = new SaveWatch(Path.GetFullPath(path));
         try
         {
             while (true)
