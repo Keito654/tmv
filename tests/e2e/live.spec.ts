@@ -166,6 +166,25 @@ test('上に段落が増えても読んでいた所を保ち、画像は読み�
   expect(requests).toEqual(['doc'])
 })
 
+test('図とコードのある長い文書でも、読んでいた所を保つ', async ({ page, workspace }) => {
+  const nodes = Array.from({ length: 12 }, (_, i) => `n${i} --> n${i + 1}`).join('\n')
+  const document = (title: string) =>
+    `# ${title}\n\n${mermaid(`flowchart TB\n${nodes}`)}\n\`\`\`\nコード\n\`\`\`\n\n## 読んでいる節\n\n${paragraphs('後', 25)}`
+  const file = workspace.write('a.md', document('一'))
+  await page.goto((await workspace.open(file)).url)
+  await expect(page.locator('.diagram svg')).toBeVisible()
+  const heading = page.getByRole('heading', { name: '読んでいる節' })
+  await heading.evaluate((element) => element.scrollIntoView())
+  await nextFrame(page)
+  const before = await topOf(heading)
+
+  writeFileSync(file, document('二'))
+  await expectHeading(page, '二')
+  await nextFrame(page)
+
+  expect(await topOf(heading)).toBe(before)
+})
+
 test('変わっていない図は描き直さず、変わった図は、描けるまで前の図を見せる', async ({ page, workspace }) => {
   const document = (title: string, second: string) => `# ${title}\n\n${mermaid('flowchart LR\nA[甲] --> B[乙]')}\n${mermaid(second)}`
   const file = workspace.write('a.md', document('一', 'pie\n"丙" : 1'))
