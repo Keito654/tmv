@@ -3,8 +3,11 @@ import type { ViewerProps } from '..'
 import { renderDiagrams } from './diagrams'
 import './highlight.css'
 
-/** 言語名の付いたコードブロックを描画する。未対応の言語は、そのまま残す。図は、後から描き終える。 */
-export function renderCodeBlocks(body: DocumentFragment, props: Pick<ViewerProps, 'references' | 'zoom'>): void {
+/**
+ * 言語名の付いたコードブロックを描画する。未対応の言語は、そのまま残す。図は、後から描き終える。
+ * @param before 読み直す前の本文。
+ */
+export function renderCodeBlocks(body: DocumentFragment, before: Element, props: Pick<ViewerProps, 'references' | 'zoom'>): void {
   const diagrams: HTMLElement[] = []
   for (const block of body.querySelectorAll<HTMLElement>('pre[lang]')) {
     const { lang } = block
@@ -13,7 +16,7 @@ export function renderCodeBlocks(body: DocumentFragment, props: Pick<ViewerProps
     if (lang.toLowerCase() === 'mermaid') diagrams.push(block)
     else highlight(block.querySelector('code') ?? block, lang)
   }
-  void renderDiagrams(diagrams, props)
+  void renderDiagrams(diagrams, before, props)
 }
 
 function highlight(code: HTMLElement, language: string) {

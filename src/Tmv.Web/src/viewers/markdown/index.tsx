@@ -19,7 +19,7 @@ function MarkdownView({ source, references, zoom }: ViewerProps) {
     resolveReferences(body, references)
     linkHeadings(body)
     convertAlerts(body)
-    renderCodeBlocks(body, { references, zoom })
+    renderCodeBlocks(body, article.current!, { references, zoom })
     enlargeImages(body, zoom)
     keepToggled(article.current!, body)
     article.current!.replaceChildren(body)

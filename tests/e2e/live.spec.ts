@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, expectHeading, expectToExit, nextFrame, openInput, test } from './test.ts'
 
 const paragraphs = (name: string, count = 40) => Array.from({ length: count }, (_, i) => `${name}の段落 ${i}\n`).join('\n')
+const mermaid = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\`\n`
 const topOf = (locator: Locator) => locator.evaluate((element) => Math.round(element.getBoundingClientRect().top))
 
 /** エディターの保存のしかた。 */
@@ -163,6 +164,38 @@ test('上に段落が増えても読んでいた所を保ち、画像は読み�
   await expect.poll(() => topOf(heading)).toBe(before)
   expect(await heights.jsonValue()).toEqual([300])
   expect(requests).toEqual(['doc'])
+})
+
+test('変わっていない図は描き直さず、変わった図は、描けるまで前の図を見せる', async ({ page, workspace }) => {
+  const document = (title: string, second: string) => `# ${title}\n\n${mermaid('flowchart LR\nA[甲] --> B[乙]')}\n${mermaid(second)}`
+  const file = workspace.write('a.md', document('一', 'pie\n"丙" : 1'))
+  await page.goto((await workspace.open(file)).url)
+  const figures = page.locator('.diagram')
+  const drawn = () => expect(page.locator('.diagram[aria-busy]')).toHaveCount(0)
+  await expect(figures).toHaveCount(2)
+  await drawn()
+  const first = await figures.nth(0).locator('svg').elementHandle()
+  await page.evaluate(() => {
+    const seen = { code: false }
+    new MutationObserver(() => (seen.code ||= Boolean(window.document.querySelector('.diagram pre')))).observe(window.document.body, {
+      childList: true,
+      subtree: true,
+    })
+    Object.assign(window, { seen })
+  })
+  const sawCode = () => page.evaluate(() => (window as unknown as { seen: { code: boolean } }).seen.code)
+
+  writeFileSync(file, document('二', 'pie\n"丁" : 1'))
+  await expectHeading(page, '二')
+  await expect(figures.nth(1)).toContainText('丁')
+  expect(await figures.nth(0).locator('svg').evaluate((svg, before) => svg === before, first)).toBe(true)
+  expect(await sawCode()).toBe(false)
+
+  writeFileSync(file, document('三', 'pie\n"丁" : 間違い'))
+  await expectHeading(page, '三')
+  await expect(figures.nth(1).locator('figcaption')).toContainText('図を描画できません')
+  await expect(figures.nth(1)).toContainText('間違い')
+  await expect(figures.nth(1).locator('svg')).toHaveCount(0)
 })
 
 test('ファイルがなくなっても表示を残して知らせ、戻れば表示を更新する', { tag: '@all-os' }, async ({ page, workspace }) => {

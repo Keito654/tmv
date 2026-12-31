@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest'
-import { attributes, showDrawn, texts } from './show'
+import { attributes, showAgain, showDrawn, texts, waitForDrawing } from './show'
 
 const mermaid = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``
 
@@ -60,6 +60,54 @@ describe('構文エラー', () => {
       'pre',
       'button',
     ])
+  })
+})
+
+describe('文書が保存されたとき', () => {
+  const pie = (name: string) => mermaid(`pie\n"${name}" : 1`)
+  const drawings = (article: HTMLElement) => [...article.querySelectorAll('svg')]
+  /** 図の凡例の文字。 */
+  const names = (article: HTMLElement) => drawings(article).map((drawing) => texts(drawing, '.legend text').join())
+
+  test('変わっていない図は、場所や数が変わっても、描いてあるものを使う', async () => {
+    const [a, b, again] = drawings(await showDrawn([pie('甲'), pie('乙'), pie('甲')].join('\n')))
+
+    const article = showAgain(['増えた段落', pie('乙'), pie('甲'), pie('甲')].join('\n\n'))
+
+    expect(drawings(article)).toEqual([b, a, again])
+    expect(article.querySelector('[aria-busy], pre')).toBeNull()
+  })
+
+  test('変わった図は、描けるまで前の図を見せる', async () => {
+    const [kept, before] = drawings(await showDrawn(pie('甲') + '\n' + pie('乙')))
+
+    const article = showAgain(pie('甲') + '\n' + pie('丙'))
+    expect(drawings(article)).toEqual([kept, before])
+    await waitForDrawing(article)
+
+    expect(names(article)).toEqual(['甲', '丙'])
+    expect(drawings(article)[0]).toBe(kept)
+  })
+
+  test('描いている間に次の保存が来ても、最後の図を見せる', async () => {
+    await showDrawn(pie('甲'))
+    showAgain(pie('乙'))
+    showAgain(pie('丙'))
+
+    expect(names(await waitForDrawing(showAgain(pie('丁'))))).toEqual(['丁'])
+  })
+
+  test('描けない図に変わったら、前の図を残さずにエラーを見せ、直せば図に戻す', async () => {
+    await showDrawn(pie('甲'))
+
+    const broken = await waitForDrawing(showAgain(mermaid('pie\n"乙" : x')))
+    expect(drawings(broken)).toEqual([])
+    expect(broken.querySelector('figcaption')!.textContent).toContain('図を描画できません')
+    expect(broken.querySelector('pre')!.textContent).toContain('"乙" : x')
+
+    const fixed = await waitForDrawing(showAgain(pie('乙')))
+    expect(names(fixed)).toEqual(['乙'])
+    expect(fixed.querySelector('figcaption, pre')).toBeNull()
   })
 })
 

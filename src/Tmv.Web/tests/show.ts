@@ -3,28 +3,34 @@ import { afterEach, expect } from 'vitest'
 import { referencesFrom } from '../src/references'
 import { sessionPage } from '../src/sessionPage'
 import '../src/styles.css'
-import { viewerFor } from '../src/viewers'
+import { type References, viewerFor } from '../src/viewers'
 
 let container: HTMLElement | undefined
+let references: References
 
 /** Markdownを画面と同じビューアーで描画し、本文の要素を返す。 */
-export function show(source: string, path?: string): HTMLElement {
+export function show(source: string, path = '/docs/a.md'): HTMLElement {
   clear()
   container = document.body.appendChild(document.createElement('main'))
-  return showAgain(source, path)
+  references = referencesFrom(sessionPage(new URL(`http://127.0.0.1:1234/token/view${path}`)))
+  return showAgain(source)
 }
 
-/** 文書を読み直したときと同じように、表示している本文を入れ替える。 */
-export function showAgain(source: string, path = '/docs/a.md'): HTMLElement {
-  const page = sessionPage(new URL(`http://127.0.0.1:1234/token/view${path}`))
-  const { View } = viewerFor(page.fileName)
-  render(createElement(View, { source, references: referencesFrom(page), zoom: () => {} }), container!)
+const zoom = () => {}
+
+/** 文書が保存されたときと同じように、表示している本文を入れ替える。 */
+export function showAgain(source: string): HTMLElement {
+  const { View } = viewerFor('a.md')
+  render(createElement(View, { source, references, zoom }), container!)
   return container!.querySelector('article')!
 }
 
 /** 図をすべて描き終えてから、本文の要素を返す。 */
 export async function showDrawn(source: string, path?: string): Promise<HTMLElement> {
-  const article = show(source, path)
+  return waitForDrawing(show(source, path))
+}
+
+export async function waitForDrawing(article: HTMLElement): Promise<HTMLElement> {
   // 図の多い見本は、混んだCIで既定の1秒を超える。
   await expect.poll(() => article.querySelector('[aria-busy]'), { timeout: 10_000 }).toBeNull()
   return article
